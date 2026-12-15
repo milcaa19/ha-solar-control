@@ -1,7 +1,10 @@
-"""Energy to deliver by departure (kWh)."""
+"""Numbers: energy to deliver by departure, device priority, battery priority threshold."""
 from __future__ import annotations
 
 from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
+
+from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN
 from .plan_entities import PlanEntity
@@ -9,8 +12,10 @@ from .plan_entities import PlanEntity
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coord = hass.data[DOMAIN][entry.entry_id]
+    async_add_entities([BatteryPrioritySoc(coord, entry)])
     for sid in coord.devices:
-        async_add_entities([PlanEnergy(coord, sid, "plan_energy")], config_subentry_id=sid)
+        async_add_entities([PlanEnergy(coord, sid, "plan_energy"),
+                            DevicePriority(coord, sid, "priority")], config_subentry_id=sid)
 
 
 class PlanEnergy(PlanEntity, NumberEntity):
@@ -36,3 +41,61 @@ class PlanEnergy(PlanEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         self.dev.plan_energy = float(value)
         await self._changed(restart_plan=True)
+
+
+class DevicePriority(PlanEntity, NumberEntity):
+    """Who gets the surplus first: 10 = first.  The last value set here wins over the setup value."""
+    _attr_native_min_value = 1
+    _attr_native_max_value = 10
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+
+    @property
+    def native_value(self):
+        return self.dev.priority
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_state()
+        if last and last.state not in ("unknown", "unavailable"):
+            try:
+                self.dev.priority = int(float(last.state))
+            except ValueError:
+                pass
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.dev.priority = int(value)
+        await self._changed()
+
+
+class BatteryPrioritySoc(RestoreEntity, NumberEntity):
+    """Below this battery level the battery is filled before the devices (0 = never)."""
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_translation_key = "battery_priority_soc"
+    _attr_native_unit_of_measurement = "%"
+    _attr_native_min_value = 0
+    _attr_native_max_value = 100
+    _attr_native_step = 1
+    _attr_mode = NumberMode.SLIDER
+
+    def __init__(self, coordinator, entry) -> None:
+        self._coordinator = coordinator
+        self._attr_unique_id = f"{entry.entry_id}_battery_priority_soc"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)}, name=entry.title)
+
+    @property
+    def native_value(self):
+        return self._coordinator.battery_priority_soc
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_state()
+        if last and last.state not in ("unknown", "unavailable"):
+            try:
+                self._coordinator.battery_priority_soc = float(last.state)
+            except ValueError:
+                pass
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._coordinator.battery_priority_soc = float(value)
+        self.async_write_ha_state()
+        await self._coordinator.async_request_refresh()

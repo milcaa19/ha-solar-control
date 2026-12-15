@@ -120,11 +120,14 @@ class SurplusSensor(CoordinatorEntity, SensorEntity):
                 "current_entity": eid("sensor", "target_current"),
                 "power_entity": dev.c.get("load_power_entity"),
                 "rated_power": dev.c.get("rated_power"),
-                "priority": dev.c.get("priority", 5),
+                "priority": dev.priority,
+                "priority_entity": eid("number", "priority"),
             })
         devices.sort(key=lambda d: -int(d["priority"]))
         out = {k: s.get(k) for k in ("grid_import_w", "battery_soc", "battery_first")}
-        out["battery_priority_soc"] = self.coordinator.site.get("battery_priority_soc") or 0
+        out["battery_priority_soc"] = self.coordinator.battery_priority_soc
+        out["battery_priority_entity"] = er.async_get(self.hass).async_get_entity_id(
+            "number", DOMAIN, f"{self.coordinator.entry.entry_id}_battery_priority_soc")
         out["devices"] = devices
         out["price"] = s.get("price")
         out["cheap_limit"] = s.get("cheap_limit")

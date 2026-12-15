@@ -89,6 +89,12 @@
       }
     },
     "number": {
+      "priority": {
+        "name": "Priority"
+      },
+      "battery_priority_soc": {
+        "name": "Battery priority below"
+      },
       "plan_energy": {
         "name": "Energy to deliver"
       }

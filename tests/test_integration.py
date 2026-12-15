@@ -224,3 +224,39 @@ async def test_sidebar_panel_registered_and_removed(hass):
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
     assert "solar-control" not in hass.data["frontend_panels"]
+
+
+def _number_id(hass, unique_suffix):
+    from homeassistant.helpers import entity_registry as er
+    reg = er.async_get(hass)
+    return next(e.entity_id for e in reg.entities.values()
+                if e.platform == DOMAIN and e.domain == "number" and e.unique_id.endswith(unique_suffix))
+
+
+async def test_changing_priority_number_changes_who_goes_first(hass):
+    hass.states.async_set("sensor.grid", "-2500")  # room for ONE boiler
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler("A", "switch.a", priority=9), boiler("B", "switch.b", priority=1)])
+    coord = hass.data[DOMAIN][entry.entry_id]
+    b = next(d for d in coord.devices.values() if d.title == "B")
+    await hass.services.async_call("number", "set_value",
+                                   {"entity_id": _number_id(hass, f"{b.subentry_id}_priority"), "value": 10},
+                                   blocking=True)
+    await set_modes(hass, entry, {"A": "smart", "B": "smart"})
+    assert {c.data["entity_id"] for c in on} == {"switch.b"}
+
+
+async def test_battery_priority_slider_takes_effect(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    hass.states.async_set("sensor.bat", "30")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={"battery_soc_entity": "sensor.bat", "battery_priority_soc": 0})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert on                                   # no battery priority: boiler starts
+    on.clear()
+    off = async_mock_service(hass, "switch", "turn_off")
+    await hass.services.async_call("number", "set_value",
+                                   {"entity_id": _number_id(hass, "battery_priority_soc"), "value": 60},
+                                   blocking=True)
+    await hass.async_block_till_done()
+    assert hass.data[DOMAIN][entry.entry_id].data["site"]["battery_first"] is True

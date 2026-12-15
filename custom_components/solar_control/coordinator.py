@@ -47,6 +47,7 @@ class Device:
     plan_slots: list = field(default_factory=list)
     plan_status: str = "inactive"
     last_ts: float | None = None
+    priority: int = 5                 # runtime value (number entity); the config value is the default
 
 
 def _controller(c: dict) -> ctl.Controller:
@@ -69,7 +70,9 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         self.devices: dict[str, Device] = {}
         for sid, sub in entry.subentries.items():
             data = dict(sub.data)
-            self.devices[sid] = Device(sid, sub.title, data, _controller(data))
+            self.devices[sid] = Device(sid, sub.title, data, _controller(data),
+                                       priority=int(data.get(CONF_PRIORITY, 5)))
+        self.battery_priority_soc: float = float(self.site.get(CONF_BATTERY_PRIORITY_SOC) or 0)
 
     # -- state helpers ---------------------------------------------------
     def _float(self, entity_id: str | None) -> float | None:
@@ -185,7 +188,7 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         if grid is not None and site.get(CONF_GRID_INVERT):
             grid = -grid
         soc = self._float(site.get(CONF_BATTERY_SOC))
-        prio_soc = float(site.get(CONF_BATTERY_PRIORITY_SOC) or 0)
+        prio_soc = self.battery_priority_soc
         battery_first = prio_soc > 0 and soc is not None and soc < prio_soc
         residual = float(site.get(CONF_RESIDUAL, 100))
 
@@ -210,7 +213,7 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         # manual fast first, then smart by priority (higher number first), then the rest
         def order(d: Device):
             rank = 0 if (d.mode == MODE_FAST or forced.get(d.subentry_id)) else 1 if d.mode == MODE_SMART else 2
-            return (rank, -int(d.c.get(CONF_PRIORITY, 5)), d.title)
+            return (rank, -d.priority, d.title)
 
         out: dict = {}
         for dev in sorted(self.devices.values(), key=order):

@@ -89,6 +89,12 @@
       }
     },
     "number": {
+      "priority": {
+        "name": "Priorita"
+      },
+      "battery_priority_soc": {
+        "name": "Přednost baterie pod"
+      },
       "plan_energy": {
         "name": "Energie k dodání"
       }

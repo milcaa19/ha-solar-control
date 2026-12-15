@@ -7,7 +7,8 @@ const TXT = {
     none: "No devices yet. Add one in the integration settings.", missing: "Entity not found",
     chart: "Surplus, last 24 h", prices: "Electricity price", limit: "cheap limit", planned: "planned charging",
     plan: "Plan", departure: "Departure", energy: "Energy (kWh)", active: "Active", repeat: "Repeat daily",
-    left: "left", by: "by", nohist: "No history yet",
+    left: "left", by: "by", nohist: "No history yet", up: "Higher priority", down: "Lower priority",
+    batt_hint: "Below this level the battery is charged before the devices",
     plan_state: { inactive: "No plan", scheduled: "Scheduled", charging: "Charging by plan", done: "Done",
       finished: "Finished", incomplete: "Set time and energy" },
     reasons: { "solar surplus": "Running on surplus", "waiting for surplus": "Waiting for surplus", "no surplus": "No surplus",
@@ -18,7 +19,8 @@ const TXT = {
     none: "Zatím žádné zařízení. Přidej ho v nastavení integrace.", missing: "Entita nenalezena",
     chart: "Přebytek, posledních 24 h", prices: "Cena elektřiny", limit: "limit levné ceny", planned: "plánované nabíjení",
     plan: "Plán", departure: "Odjezd", energy: "Energie (kWh)", active: "Aktivní", repeat: "Opakovat denně",
-    left: "zbývá", by: "do", nohist: "Zatím bez historie",
+    left: "zbývá", by: "do", nohist: "Zatím bez historie", up: "Vyšší priorita", down: "Nižší priorita",
+    batt_hint: "Pod touto úrovní se nejdřív nabíjí baterie, až potom zařízení",
     plan_state: { inactive: "Bez plánu", scheduled: "Naplánováno", charging: "Nabíjí podle plánu", done: "Hotovo",
       finished: "Skončilo", incomplete: "Nastav čas a energii" },
     reasons: { "solar surplus": "Běží z přebytku", "waiting for surplus": "Čeká na přebytek", "no surplus": "Bez přebytku",
@@ -159,13 +161,16 @@ class SolarControlCard extends HTMLElement {
       let power = null;
       if (d.power_entity && h.states[d.power_entity] && !isNaN(parseFloat(h.states[d.power_entity].state)))
         power = parseFloat(h.states[d.power_entity].state);
+      const idx = (a.devices || []).indexOf(d), many = (a.devices || []).length > 1 && d.priority_entity;
+      const mv = many ? `<div class="mv"><button data-i="${idx}" data-d="-1" title="${t.up}" ${idx === 0 ? "disabled" : ""}>▲</button>
+        <button data-i="${idx}" data-d="1" title="${t.down}" ${idx === (a.devices || []).length - 1 ? "disabled" : ""}>▼</button></div>` : "";
       const running = ["solar surplus", "fast", "plan", "cheap grid"].includes(status);
       const seg = ["off", "smart", "fast"].map((m) =>
         `<button data-e="${d.mode_entity}" data-m="${m}" class="${mode === m ? "on " + m : ""}">${t[m]}</button>`).join("");
       return `<div class="dwrap"><div class="dev ${running ? "run" : ""}">
         <ha-icon icon="${this._icon(d)}"></ha-icon>
-        <div class="info"><div class="name">${d.name}</div><div class="sub">${t.reasons[status] || status}</div></div>
-        <div class="pw">${power != null ? fmtW(power) : ""}</div><div class="seg">${seg}</div></div>${this._planBlock(d, t)}</div>`;
+        <div class="info"><div class="name">${many ? `<span class="rk">${idx + 1}.</span> ` : ""}${d.name}</div><div class="sub">${t.reasons[status] || status}</div></div>
+        <div class="pw">${power != null ? fmtW(power) : ""}</div><div class="seg">${seg}</div>${mv}</div>${this._planBlock(d, t)}</div>`;
     }).join("") || `<div class="empty">${t.none}</div>`;
 
     this.shadowRoot.innerHTML = `
@@ -183,6 +188,12 @@ class SolarControlCard extends HTMLElement {
       .bar{position:relative;height:8px;border-radius:4px;background:var(--divider-color);margin-top:8px}
       .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--success-color,#43a047)}
       .bar b{position:absolute;top:-3px;width:2px;height:14px;background:var(--primary-text-color)}
+      .bsl{position:absolute;left:-8px;top:-10px;width:calc(100% + 16px);height:28px;margin:0;background:transparent;opacity:1;appearance:none;-webkit-appearance:none;cursor:pointer;touch-action:pan-y}
+      .bsl::-webkit-slider-runnable-track{background:transparent;height:28px}.bsl::-moz-range-track{background:transparent}
+      .bsl::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:5px;border-radius:50%;background:var(--primary-color,#03a9f4);border:2px solid #fff;box-shadow:0 1px 4px #0006}
+      .bsl::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--primary-color,#03a9f4);border:2px solid #fff}
+      .mv{display:flex;flex-direction:column;gap:2px}.mv button{border:1px solid var(--divider-color);background:none;color:var(--secondary-text-color);border-radius:6px;width:28px;height:20px;line-height:1;font-size:.65rem;cursor:pointer;padding:0}.mv button:disabled{opacity:.3;cursor:default}
+      .rk{color:var(--secondary-text-color);font-weight:400}
       h4{margin:14px 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--secondary-text-color)}
       .chart{width:100%;height:auto;display:block}.ax{font-size:9px;fill:var(--secondary-text-color)}
       .pr{fill:var(--secondary-text-color);opacity:.45}.ch{fill:var(--success-color,#43a047)}.pl{fill:var(--warning-color,#fb8c00)}
@@ -191,7 +202,7 @@ class SolarControlCard extends HTMLElement {
       .legend i{width:9px;height:9px;border-radius:2px;display:inline-block}.legend i:nth-of-type(2){margin-left:10px}
       .legend i.ch{background:var(--success-color,#43a047)}.legend i.pl{background:var(--warning-color,#fb8c00)}
       .dwrap{border-top:1px solid var(--divider-color)}
-      .dev{display:grid;grid-template-columns:28px 1fr auto auto;gap:10px;align-items:center;padding:10px 0}
+      .dev{display:grid;grid-template-columns:28px 1fr auto auto auto;gap:10px;align-items:center;padding:10px 0}
       .dev ha-icon{color:var(--secondary-text-color)}.dev.run ha-icon{color:var(--success-color,#43a047)}
       .name{font-weight:500}.sub{font-size:.8rem;color:var(--secondary-text-color)}
       .pw{font-variant-numeric:tabular-nums;font-size:.9rem;color:var(--secondary-text-color);min-width:52px;text-align:right}
@@ -213,9 +224,9 @@ class SolarControlCard extends HTMLElement {
       <div class="tiles">
         <div class="tile"><div class="lbl">${importing ? t.grid_in : t.grid_out}</div>
           <div class="v"><span class="arrow">${importing ? "↓" : "↑"}</span> ${fmtW(grid == null ? null : Math.abs(grid))}</div></div>
-        <div class="tile"><div class="lbl">${t.battery}${prio ? ` · ${t.prio} ${prio} %` : ""}</div>
+        <div class="tile"><div class="lbl" title="${t.batt_hint}">${t.battery}${prio || a.battery_priority_entity ? ` · ${t.prio} <span id="pv">${prio}</span> %` : ""}</div>
           <div class="v">${pct == null ? "–" : Math.round(pct) + " %"}</div>
-          ${pct == null ? "" : `<div class="bar"><i style="width:${pct}%"></i>${prio ? `<b style="left:${prio}%"></b>` : ""}</div>`}</div>
+          ${pct == null ? "" : `<div class="bar"><i style="width:${pct}%"></i>${prio ? `<b style="left:${prio}%"></b>` : ""}${a.battery_priority_entity ? `<input type="range" class="bsl" min="0" max="100" step="1" value="${prio}" data-e="${a.battery_priority_entity}" title="${t.batt_hint}">` : ""}</div>`}</div>
       </div>
       <h4>${t.chart}</h4>${this._areaChart(this._hist, t)}
       ${this._priceChart(a, allSlots, t)}
@@ -225,6 +236,22 @@ class SolarControlCard extends HTMLElement {
     const root = this.shadowRoot;
     root.querySelectorAll(".seg button").forEach((b) =>
       b.addEventListener("click", () => this._call("select", "select_option", { entity_id: b.dataset.e, option: b.dataset.m })));
+    const bs = root.querySelector(".bsl");
+    if (bs) {
+      bs.addEventListener("input", () => { const pv = root.getElementById ? root.getElementById("pv") : root.querySelector("#pv"); if (pv) pv.textContent = bs.value; const m = root.querySelector(".bar b"); if (m) m.style.left = bs.value + "%"; });
+      bs.addEventListener("change", () => this._call("number", "set_value", { entity_id: bs.dataset.e, value: parseFloat(bs.value) }));
+    }
+    root.querySelectorAll(".mv button").forEach((b) => b.addEventListener("click", () => {
+      const devs = ((this._hass.states[this._config.entity] || {}).attributes || {}).devices || [];
+      const i = parseInt(b.dataset.i, 10), j = i + parseInt(b.dataset.d, 10);
+      if (j < 0 || j >= devs.length) return;
+      const order = devs.map((d) => d.priority_entity);
+      [order[i], order[j]] = [order[j], order[i]];
+      order.forEach((e, k) => {   // top of the list = 10, then 9, 8 ...; unchanged ones are not touched
+        const want = Math.max(1, 10 - k), cur = parseInt((this._hass.states[e] || {}).state, 10);
+        if (cur !== want) this._call("number", "set_value", { entity_id: e, value: want });
+      });
+    }));
     root.querySelectorAll("details.plan").forEach((el) =>
       el.addEventListener("toggle", () => { this._open[el.dataset.n] = el.open; }));
     root.querySelectorAll(".pf input").forEach((i) => i.addEventListener("change", () => {
