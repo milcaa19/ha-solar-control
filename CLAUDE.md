@@ -32,6 +32,7 @@ Chybí: plán podle SoC auta, okruhy (load management), 1P/3P přepínání, not
    Přebytek = -síť - rezerva - vybíjení baterie + nabíjení baterie (jen nad úrovní přednosti baterie) + vlastní příkon řízených zařízení, nejvýše výroba FVE.
    Škrcená výroba (střídač drží FVE na úrovni spotřeby, baterie plná, síť ~0): volitelný senzor "výkon, který by FVE mohla dát teď"
    (dostupný výkon ze střídače, nebo předpověď); rozdíl proti skutečné výrobě se přičte, jen když je baterie >= 95 %, nabíjení < 50 W a není odběr.
+   Doporučený zdroj: `sensor.power_production_now` z integrace forecast_solar (zná orientaci polí, např. východ/západ); konstantní "velikost FVE" nepoužívat (v noci a při zastínění by lhala).
    Bez toho senzoru se škrcená výroba nepozná. Ověřit přes den na reálném střídači (GoodWe, Chisage Modbus, Solax).
 3. **Střídač a baterie jako celek (Chisage ESS přes Modbus, Solax, GoodWe).** Zůstává obecné nad entitami z HA, bez ovladačů pro konkrétní značky.
    Jedno místo v nastavení lokality: čtení (FVE, baterie výkon a SoC, síť, spotřeba) a řízení (režim baterie, limit nabíjení/vybíjení, limit exportu).
