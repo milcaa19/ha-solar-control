@@ -215,3 +215,12 @@ async def test_plan_done_after_energy_delivered(hass):
     await hass.async_block_till_done()
     assert dev.plan_status == "done"
     assert not on
+
+
+async def test_sidebar_panel_registered_and_removed(hass):
+    entry = await setup(hass, [boiler()])
+    assert hass.data.get(f"{DOMAIN}_panel") is True
+    assert "solar-control" in hass.data["frontend_panels"]
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert "solar-control" not in hass.data["frontend_panels"]

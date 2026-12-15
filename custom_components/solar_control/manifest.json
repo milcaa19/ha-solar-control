@@ -12,6 +12,7 @@
   "integration_type": "service",
   "after_dependencies": [
     "http",
-    "frontend"
+    "frontend",
+    "panel_custom"
   ]
 }
