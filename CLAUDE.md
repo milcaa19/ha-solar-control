@@ -26,6 +26,17 @@ bezpečný stav při výpadku senzoru, tarify (limit levné ceny), plány (čas 
 Neověřeno: běh na skutečném HA a hardware, načtení karty ve frontendu, reálné senzory cen.
 Chybí: plán podle SoC auta, okruhy (load management), 1P/3P přepínání, notifikace, historie sessions, onboarding wizard, repozitářový release v0.2.0.
 
+## Další kroky (pořadí)
+1. Dozkoušet řízení na jednom zařízení (spínač, ~800 W) s krátkými časy a dohledem; opravit, co se ukáže.
+2. **Přebytek bez povolených přetoků (nulový export).** Dnes je přebytek jen `-síť - rezerva`, u nulového exportu je síť ~0 a řízení nenastartuje.
+   Přidat režim výpočtu: přebytek = výkon FVE - spotřeba domu bez řízených zařízení - rezerva (spotřebu lze složit z FVE, sítě a výkonu baterie).
+   Pozor na škrcení střídače: výroba = spotřeba i při plném slunci. Řešit podle chování sítě po zapnutí zátěže při plné baterii (jako evcc), nutno ověřit na reálném střídači.
+   V nastavení lokality: přepínač režimu a volitelné entity (FVE, spotřeba domu, výkon baterie).
+3. **Střídač a baterie jako celek (Chisage ESS přes Modbus, Solax, GoodWe).** Zůstává obecné nad entitami z HA, bez ovladačů pro konkrétní značky.
+   Jedno místo v nastavení lokality: čtení (FVE, baterie výkon a SoC, síť, spotřeba) a řízení (režim baterie, limit nabíjení/vybíjení, limit exportu).
+   Předvolby pro značky jen předvyplní doporučené entity. Potřebuje reálná jména entit, nehádat.
+4. Pak ostatní: plán podle SoC auta, okruhy (jističe), 1P/3P, notifikace, wizard, historie sessions.
+
 ## Zásady
 - Řízení výkonových zařízení: bezpečný stav při chybě má přednost před funkcí. Nové zařízení je vždy Off.
 - Žádné osobní údaje ani entity konkrétního uživatele v repozitáři (je veřejný).
