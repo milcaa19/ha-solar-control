@@ -228,7 +228,9 @@ class SolarControlCoordinator(DataUpdateCoordinator):
                 # export blocked and battery full: the inverter holds the panels back to the house
                 # load; the sensor for what they could deliver says how much room there really is
                 potential = self._float(pot_ent) if pot_ent else None
-                if (potential is not None and grid <= residual and charge < 50
+                # only while the panels really run and nothing is borrowed: no import, no discharge
+                if (potential is not None and pv >= 100 and grid <= residual
+                        and charge < 50 and discharge < 50
                         and (soc is None or soc >= BATTERY_FULL_SOC)):
                     pool += max(potential - pv, 0.0)
 

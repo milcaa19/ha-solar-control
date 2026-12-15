@@ -402,3 +402,29 @@ async def test_no_headroom_while_importing_from_grid(hass):
     entry = await setup(hass, [boiler()], site=site)
     await set_mode(hass, entry, "Bojler", "smart")
     assert not on
+
+
+async def test_no_headroom_at_night_with_constant_potential(hass):
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("sensor.batp", "0")
+    hass.states.async_set("sensor.soc", "100")
+    hass.states.async_set("sensor.pv", "0")          # night
+    hass.states.async_set("sensor.pvmax", "8000")    # a fixed "panel size" is not a forecast
+    on = async_mock_service(hass, "switch", "turn_on")
+    site = {**BAT, "pv_power_entity": "sensor.pv", "pv_available_entity": "sensor.pvmax"}
+    entry = await setup(hass, [boiler()], site=site)
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+
+
+async def test_headroom_ends_when_battery_has_to_help(hass):
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("sensor.batp", "900")      # the heater runs and the battery covers it
+    hass.states.async_set("sensor.soc", "100")
+    hass.states.async_set("sensor.pv", "1000")
+    hass.states.async_set("sensor.pvmax", "8000")
+    on = async_mock_service(hass, "switch", "turn_on")
+    site = {**BAT, "pv_power_entity": "sensor.pv", "pv_available_entity": "sensor.pvmax"}
+    entry = await setup(hass, [boiler()], site=site)
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
