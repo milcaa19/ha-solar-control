@@ -1,0 +1,24 @@
+feature,area,priority,original,clone,notes
+Mód Off / Smart / Fast na nabíjecí místo,modes,must,yes,yes,
+Solární přebytkové nabíjení (proud sleduje přebytek),solar,must,yes,yes,jádro evcc; zatím řeší evcc app
+Start/stop prodlevy (hystereze),solar,must,yes,yes,proti flappingu při mracích
+Reziduální výkon 100 W,solar,should,yes,yes,
+Min. a max. proud (6–16/32 A),charger,must,yes,yes,
+Solar share (částečné krytí ze sítě),solar,should,yes,no,
+Always charge (nepřerušovat),modes,could,yes,no,
+Priorita domácí baterie vs. auto (práh SoC),battery,must,yes,yes,
+Battery-supported charging (buffer),battery,could,yes,no,
+Min. nabití vozidla,limits,should,yes,no,
+Limit nabití (80 %),limits,should,yes,no,
+Plán odjezdu (čas + cíl %),plans,should,yes,partial,
+Opakující se plány,plans,could,yes,yes,
+Levné hodiny z dynamického tarifu,tariffs,could,yes,yes,dodavatel neznámý
+Přepínání 1P/3P fází,charger,could,yes,no,
+Více nabíjecích míst + priority,loadpoints,should,yes,yes,
+Load management (okruhy),loadmanagement,could,yes,no,
+Auto-start při zapojení,automation,must,yes,yes,
+"Dashboard (karty, energy flow)",ui,should,yes,yes,EVCC Custom Card
+Notifikace (start/stop/hotovo),notifications,could,yes,no,
+Historie a náklady sessions,history,could,yes,no,utility_meter
+Podpora OCPP/EEBus a stovek zařízení,integrations,could,yes,skip,řeší HA integrace
+Optimizer / sponzorské funkce,optimizer,could,yes,skip,mimo scope
