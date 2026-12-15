@@ -1,0 +1,158 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Lokalita",
+        "description": "Elektroměr a baterie společné pro všechna zařízení. Výkon sítě: kladný = odběr.",
+        "data": {
+          "name": "Název",
+          "grid_power_entity": "Senzor výkonu sítě (W)",
+          "grid_invert": "Senzor sítě: kladný = dodávka",
+          "battery_soc_entity": "Senzor nabití baterie (%, volitelné)",
+          "battery_priority_soc": "Baterie má přednost pod (0 = vypnuto)",
+          "residual_power": "Rezerva",
+          "price_entity": "Senzor ceny elektřiny (volitelné)",
+          "cheap_price_limit": "Limit levné ceny"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Už je nastaveno"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Nastavení lokality",
+        "data": {
+          "battery_priority_soc": "Baterie má přednost pod (0 = vypnuto)",
+          "residual_power": "Rezerva",
+          "grid_invert": "Senzor sítě: kladný = dodávka",
+          "price_entity": "Senzor ceny elektřiny",
+          "cheap_price_limit": "Limit levné ceny"
+        }
+      }
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "current": "Nabíječka (nastavitelný proud)",
+        "switch": "Zásuvka / spotřebič (zap/vyp)"
+      }
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Režim",
+        "state": {
+          "off": "Vypnuto",
+          "smart": "Smart (přebytek z FVE)",
+          "fast": "Rychle"
+        }
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Stav"
+      },
+      "target_current": {
+        "name": "Cílový proud"
+      },
+      "surplus": {
+        "name": "Přebytek"
+      },
+      "plan_status": {
+        "name": "Plán",
+        "state": {
+          "inactive": "Neaktivní",
+          "scheduled": "Naplánováno",
+          "charging": "Nabíjí podle plánu",
+          "done": "Hotovo",
+          "finished": "Skončilo",
+          "incomplete": "Nastav čas a energii"
+        }
+      }
+    },
+    "switch": {
+      "plan_active": {
+        "name": "Plán aktivní"
+      },
+      "plan_repeat": {
+        "name": "Opakovat denně"
+      }
+    },
+    "time": {
+      "plan_departure": {
+        "name": "Čas odjezdu"
+      }
+    },
+    "number": {
+      "plan_energy": {
+        "name": "Energie k dodání"
+      }
+    }
+  },
+  "config_subentries": {
+    "device": {
+      "title": "Zařízení",
+      "entry_type": "Zařízení",
+      "initiate_flow": {
+        "user": "Přidat zařízení"
+      },
+      "step": {
+        "user": {
+          "title": "Přidat zařízení",
+          "description": "Nabíječka s nastavitelným proudem, nebo cokoli, co se jen zapíná a vypíná (bojler, tepelné čerpadlo, topení, zásuvka).",
+          "data": {
+            "name": "Název",
+            "kind": "Typ"
+          }
+        },
+        "charger": {
+          "title": "Nabíječka",
+          "data": {
+            "load_power_entity": "Senzor výkonu (W, volitelné)",
+            "connector_entity": "Senzor připojeného kabelu (volitelné)",
+            "connected_states": "Stavy znamenající připojeno (oddělené čárkou)",
+            "current_entity": "Entita nabíjecího proudu (volitelné)",
+            "enable_entity": "Entita start/stop: switch nebo select (volitelné)",
+            "enable_on_option": "Volba selectu pro start",
+            "enable_off_option": "Volba selectu pro stop",
+            "min_current": "Minimální proud",
+            "max_current": "Maximální proud",
+            "phases": "Počet fází",
+            "voltage": "Napětí",
+            "priority": "Priorita (10 = první)",
+            "start_delay": "Zpoždění startu",
+            "stop_delay": "Zpoždění zastavení",
+            "min_on": "Minimální doba zapnutí",
+            "min_off": "Minimální doba vypnutí",
+            "allow_entity": "Povolit jen když je zapnuto (volitelné)",
+            "cheap_enabled": "Spouštět v levných hodinách"
+          }
+        },
+        "switch": {
+          "title": "Spínané zařízení",
+          "description": "Bojler, tepelné čerpadlo (např. relé SG Ready), topení, zásuvka. Zapne se při dostatečném přebytku.",
+          "data": {
+            "enable_entity": "Spínač k ovládání",
+            "rated_power": "Příkon při zapnutí",
+            "load_power_entity": "Senzor výkonu (W, volitelné)",
+            "priority": "Priorita (10 = první)",
+            "start_delay": "Zpoždění startu",
+            "stop_delay": "Zpoždění zastavení",
+            "min_on": "Minimální doba zapnutí",
+            "min_off": "Minimální doba vypnutí",
+            "allow_entity": "Povolit jen když je zapnuto (volitelné)",
+            "cheap_enabled": "Spouštět v levných hodinách"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Uloženo"
+      }
+    }
+  }
+}

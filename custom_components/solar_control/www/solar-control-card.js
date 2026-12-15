@@ -1,0 +1,241 @@
+/* Solar Control card: surplus, grid, battery, 24 h chart, price chart and every controlled device
+ * with its charging plan.  Config: type: custom:solar-control-card, entity: sensor.<site>_surplus
+ * Devices are discovered from the sensor's attributes.  MIT licensed, original design. */
+const TXT = {
+  en: { surplus: "Solar surplus", grid_in: "Importing from grid", grid_out: "Exporting to grid", battery: "Battery",
+    prio: "priority below", devices: "Devices", off: "Off", smart: "Smart", fast: "Fast",
+    none: "No devices yet. Add one in the integration settings.", missing: "Entity not found",
+    chart: "Surplus, last 24 h", prices: "Electricity price", limit: "cheap limit", planned: "planned charging",
+    plan: "Plan", departure: "Departure", energy: "Energy (kWh)", active: "Active", repeat: "Repeat daily",
+    left: "left", by: "by", nohist: "No history yet",
+    plan_state: { inactive: "No plan", scheduled: "Scheduled", charging: "Charging by plan", done: "Done",
+      finished: "Finished", incomplete: "Set time and energy" },
+    reasons: { "solar surplus": "Running on surplus", "waiting for surplus": "Waiting for surplus", "no surplus": "No surplus",
+      off: "Off", "not connected": "Not connected", fast: "Full power", "blocked by condition": "Blocked by condition",
+      plan: "Charging by plan", "cheap grid": "Cheap grid power" } },
+  cs: { surplus: "Přebytek z FVE", grid_in: "Odběr ze sítě", grid_out: "Dodávka do sítě", battery: "Baterie",
+    prio: "přednost pod", devices: "Zařízení", off: "Vypnuto", smart: "Smart", fast: "Rychle",
+    none: "Zatím žádné zařízení. Přidej ho v nastavení integrace.", missing: "Entita nenalezena",
+    chart: "Přebytek, posledních 24 h", prices: "Cena elektřiny", limit: "limit levné ceny", planned: "plánované nabíjení",
+    plan: "Plán", departure: "Odjezd", energy: "Energie (kWh)", active: "Aktivní", repeat: "Opakovat denně",
+    left: "zbývá", by: "do", nohist: "Zatím bez historie",
+    plan_state: { inactive: "Bez plánu", scheduled: "Naplánováno", charging: "Nabíjí podle plánu", done: "Hotovo",
+      finished: "Skončilo", incomplete: "Nastav čas a energii" },
+    reasons: { "solar surplus": "Běží z přebytku", "waiting for surplus": "Čeká na přebytek", "no surplus": "Bez přebytku",
+      off: "Vypnuto", "not connected": "Nepřipojeno", fast: "Plný výkon", "blocked by condition": "Blokováno podmínkou",
+      plan: "Nabíjí podle plánu", "cheap grid": "Levná síť" } },
+};
+
+const fmtW = (w) => (w == null || isNaN(w)) ? "–"
+  : Math.abs(w) >= 1000 ? (w / 1000).toFixed(2).replace(/\.?0+$/, "") + " kW" : Math.round(w) + " W";
+const pad = (n) => String(n).padStart(2, "0");
+const hhmm = (ts) => { const d = new Date(ts * 1000); return pad(d.getHours()) + ":" + pad(d.getMinutes()); };
+
+class SolarControlCard extends HTMLElement {
+  setConfig(config) {
+    if (!config || !config.entity) throw new Error("entity is required (the Surplus sensor)");
+    this._config = config;
+    this._open = this._open || {};
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+  }
+  static getStubConfig() { return { entity: "" }; }
+  getCardSize() { return 9; }
+
+  set hass(hass) {
+    this._hass = hass;
+    const st = hass.states[this._config.entity];
+    const ents = [];
+    ((st && st.attributes && st.attributes.devices) || []).forEach((d) =>
+      ["mode_entity", "status_entity", "power_entity", "plan_status_entity", "plan_active_entity",
+       "plan_repeat_entity", "plan_time_entity", "plan_energy_entity"].forEach((k) => d[k] && ents.push(d[k])));
+    const sig = JSON.stringify([st && st.state, st && st.attributes, ents.map((e) => hass.states[e] && [hass.states[e].state, hass.states[e].attributes && hass.states[e].attributes.slots]), this._hist && this._hist.length]);
+    this._maybeLoadHistory();
+    if (sig === this._sig) return;
+    const ae = this.shadowRoot && this.shadowRoot.activeElement;
+    if (ae && ae.tagName === "INPUT") return;  // never re-render under the user's cursor
+    this._sig = sig;
+    this._render();
+  }
+
+  _t() { const l = ((this._hass.language || "en").split("-")[0]); return TXT[l] || TXT.en; }
+
+  async _maybeLoadHistory() {
+    const now = Date.now();
+    if (this._histBusy || (this._histAt && now - this._histAt < 300000)) return;
+    this._histBusy = true;
+    try {
+      const end = new Date(), start = new Date(now - 24 * 3600 * 1000);
+      const res = await this._hass.callWS({ type: "history/history_during_period", start_time: start.toISOString(),
+        end_time: end.toISOString(), entity_ids: [this._config.entity], minimal_response: true, no_attributes: true });
+      const rows = (res && res[this._config.entity]) || [];
+      this._hist = rows.map((r) => {
+        const v = parseFloat(r.s !== undefined ? r.s : r.state);
+        const t = r.lu !== undefined ? r.lu : (r.last_updated ? Date.parse(r.last_updated) / 1000 : (r.last_changed ? Date.parse(r.last_changed) / 1000 : null));
+        return [t, v];
+      }).filter((p) => p[0] != null && !isNaN(p[1]));
+      this._histAt = now;
+      this._sig = null;
+    } catch (e) { this._hist = this._hist || []; this._histAt = now; }
+    this._histBusy = false;
+  }
+
+  _icon(d) {
+    return d.kind === "current" ? "mdi:ev-station"
+      : (/boj|boil|water|tuv|tč|čerp|cerp|pump|kotel/i.test(d.name) ? "mdi:water-boiler" : "mdi:power-socket-eu");
+  }
+
+  _call(domain, service, data) { this._hass.callService(domain, service, data); }
+
+  _areaChart(points, t) {
+    const W = 360, H = 90, now = Date.now() / 1000, t0 = now - 86400;
+    if (!points || points.length < 2) return `<div class="empty">${t.nohist}</div>`;
+    const pts = points.map(([ts, v]) => [Math.max(ts, t0), Math.max(v, 0)]);
+    pts.push([now, pts[pts.length - 1][1]]);
+    const maxV = Math.max(1000, ...pts.map((p) => p[1]));
+    const x = (ts) => ((ts - t0) / 86400) * W, y = (v) => H - (v / maxV) * (H - 6);
+    let d = `M${x(pts[0][0]).toFixed(1)},${y(pts[0][1]).toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++)   // step line: state holds until the next change
+      d += ` L${x(pts[i][0]).toFixed(1)},${y(pts[i - 1][1]).toFixed(1)} L${x(pts[i][0]).toFixed(1)},${y(pts[i][1]).toFixed(1)}`;
+    return `<svg viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none" class="chart">
+      <path d="${d} L${W},${H} L0,${H} Z" fill="url(#g)"/><path d="${d}" fill="none" stroke="#ff9800" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+      <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb300" stop-opacity=".55"/><stop offset="1" stop-color="#ffb300" stop-opacity=".03"/></linearGradient></defs>
+      <text x="2" y="${H + 12}" class="ax">-24 h</text><text x="${W / 2}" y="${H + 12}" text-anchor="middle" class="ax">-12 h</text>
+      <text x="${W - 2}" y="${H + 12}" text-anchor="end" class="ax">${fmtW(maxV)} max</text></svg>`;
+  }
+
+  _priceChart(a, slotsAll, t) {
+    const prices = (a.prices || []), now = Date.now() / 1000;
+    const from = now - 3600, to = now + 36 * 3600;
+    const rows = prices.filter((p) => p[1] > from && p[0] < to);
+    if (!rows.length) return "";
+    const W = 360, H = 80, span = to - from;
+    const vals = rows.map((r) => r[2]), lo = Math.min(0, ...vals), hi = Math.max(...vals, a.cheap_limit != null ? a.cheap_limit : -Infinity);
+    const y = (v) => H - ((v - lo) / ((hi - lo) || 1)) * (H - 8), x = (ts) => ((Math.max(ts, from) - from) / span) * W;
+    const chosen = (ts0, ts1) => slotsAll.some(([s, e]) => s < ts1 && e > ts0);
+    const bars = rows.map(([s, e, p]) => {
+      const bw = Math.max(1, x(Math.min(e, to)) - x(s) - 1);
+      const cls = chosen(s, e) ? "pl" : (a.cheap_limit != null && p <= a.cheap_limit) ? "ch" : "pr";
+      return `<rect x="${x(s).toFixed(1)}" y="${Math.min(y(p), y(0)).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(1, Math.abs(y(p) - y(0))).toFixed(1)}" class="${cls}"/>`;
+    }).join("");
+    const lim = a.cheap_limit != null ? `<line x1="0" x2="${W}" y1="${y(a.cheap_limit).toFixed(1)}" y2="${y(a.cheap_limit).toFixed(1)}" class="lim"/>` : "";
+    return `<h4>${t.prices}${a.price != null ? ` · ${a.price}` : ""}</h4>
+      <svg viewBox="0 0 ${W} ${H + 16}" preserveAspectRatio="none" class="chart">${bars}${lim}
+      <line x1="0" x2="0" y1="0" y2="${H}" class="now"/>
+      <text x="2" y="${H + 12}" class="ax">${hhmm(from + 3600)}</text><text x="${W - 2}" y="${H + 12}" text-anchor="end" class="ax">+36 h</text></svg>
+      <div class="legend"><i class="ch"></i>${t.limit}<i class="pl"></i>${t.planned}</div>`;
+  }
+
+  _planBlock(d, t) {
+    const h = this._hass, g = (e) => (e && h.states[e]) || null;
+    const ps = g(d.plan_status_entity), pst = ps ? ps.state : "inactive";
+    const act = g(d.plan_active_entity), rep = g(d.plan_repeat_entity), tm = g(d.plan_time_entity), en = g(d.plan_energy_entity);
+    if (!act) return "";
+    const rem = ps && ps.attributes && ps.attributes.remaining_kwh;
+    const dep = ps && ps.attributes && ps.attributes.departure;
+    const summary = `${t.plan_state[pst] || pst}${pst === "scheduled" || pst === "charging" ? ` · ${rem} kWh ${t.left}${dep ? " " + t.by + " " + hhmm(Date.parse(dep) / 1000) : ""}` : ""}`;
+    const tv = tm && /^\d\d:\d\d/.test(tm.state) ? tm.state.slice(0, 5) : "";
+    const open = this._open[d.name] ? "open" : "";
+    return `<details class="plan" data-n="${d.name}" ${open}><summary>${t.plan}: ${summary}</summary>
+      <div class="pf"><label>${t.departure}<input type="time" data-k="time" data-e="${d.plan_time_entity}" value="${tv}"></label>
+      <label>${t.energy}<input type="number" min="0" step="0.5" data-k="energy" data-e="${d.plan_energy_entity}" value="${en ? en.state : ""}"></label>
+      <label class="tg"><input type="checkbox" data-k="sw" data-e="${d.plan_active_entity}" ${act.state === "on" ? "checked" : ""}>${t.active}</label>
+      ${rep ? `<label class="tg"><input type="checkbox" data-k="sw" data-e="${d.plan_repeat_entity}" ${rep.state === "on" ? "checked" : ""}>${t.repeat}</label>` : ""}</div></details>`;
+  }
+
+  _render() {
+    const t = this._t(), h = this._hass, st = h.states[this._config.entity];
+    if (!st) { this.shadowRoot.innerHTML = `<ha-card><div class="pad">${t.missing}: ${this._config.entity}</div></ha-card>`; return; }
+    const a = st.attributes, surplus = parseFloat(st.state);
+    const grid = a.grid_import_w, soc = a.battery_soc, prio = a.battery_priority_soc || 0;
+    const importing = grid != null && grid > 0;
+    const pct = soc != null ? Math.max(0, Math.min(100, soc)) : null;
+    const allSlots = [];
+
+    const devices = (a.devices || []).map((d) => {
+      const mode = d.mode_entity && h.states[d.mode_entity] ? h.states[d.mode_entity].state : "off";
+      const status = d.status_entity && h.states[d.status_entity] ? h.states[d.status_entity].state : "";
+      const pe = d.plan_status_entity && h.states[d.plan_status_entity];
+      if (pe && pe.attributes && pe.attributes.slots) allSlots.push(...pe.attributes.slots);
+      let power = null;
+      if (d.power_entity && h.states[d.power_entity] && !isNaN(parseFloat(h.states[d.power_entity].state)))
+        power = parseFloat(h.states[d.power_entity].state);
+      const running = ["solar surplus", "fast", "plan", "cheap grid"].includes(status);
+      const seg = ["off", "smart", "fast"].map((m) =>
+        `<button data-e="${d.mode_entity}" data-m="${m}" class="${mode === m ? "on " + m : ""}">${t[m]}</button>`).join("");
+      return `<div class="dwrap"><div class="dev ${running ? "run" : ""}">
+        <ha-icon icon="${this._icon(d)}"></ha-icon>
+        <div class="info"><div class="name">${d.name}</div><div class="sub">${t.reasons[status] || status}</div></div>
+        <div class="pw">${power != null ? fmtW(power) : ""}</div><div class="seg">${seg}</div></div>${this._planBlock(d, t)}</div>`;
+    }).join("") || `<div class="empty">${t.none}</div>`;
+
+    this.shadowRoot.innerHTML = `
+    <style>
+      ha-card{padding:16px;overflow:hidden}
+      .top{display:flex;align-items:center;gap:14px}
+      .sun{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;flex:none;background:radial-gradient(circle at 35% 30%,#ffd54f,#ff9800);color:#fff;box-shadow:0 0 ${surplus > 0 ? 18 : 0}px #ffb30088}
+      .sun ha-icon{--mdc-icon-size:30px}
+      .big{font-size:2rem;font-weight:600;line-height:1.1;color:var(--primary-text-color)}
+      .lbl{font-size:.8rem;color:var(--secondary-text-color)}
+      .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+      .tile{background:var(--secondary-background-color);border-radius:12px;padding:10px 12px}
+      .tile .v{font-size:1.15rem;font-weight:600}
+      .arrow{color:${importing ? "var(--error-color,#db4437)" : "var(--success-color,#43a047)"}}
+      .bar{position:relative;height:8px;border-radius:4px;background:var(--divider-color);margin-top:8px}
+      .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--success-color,#43a047)}
+      .bar b{position:absolute;top:-3px;width:2px;height:14px;background:var(--primary-text-color)}
+      h4{margin:14px 0 6px;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--secondary-text-color)}
+      .chart{width:100%;height:auto;display:block}.ax{font-size:9px;fill:var(--secondary-text-color)}
+      .pr{fill:var(--secondary-text-color);opacity:.45}.ch{fill:var(--success-color,#43a047)}.pl{fill:var(--warning-color,#fb8c00)}
+      .lim{stroke:var(--success-color,#43a047);stroke-width:1;stroke-dasharray:4 3}.now{stroke:var(--primary-text-color);stroke-width:1.5}
+      .legend{font-size:.75rem;color:var(--secondary-text-color);display:flex;gap:6px;align-items:center;margin-top:2px}
+      .legend i{width:9px;height:9px;border-radius:2px;display:inline-block}.legend i:nth-of-type(2){margin-left:10px}
+      .legend i.ch{background:var(--success-color,#43a047)}.legend i.pl{background:var(--warning-color,#fb8c00)}
+      .dwrap{border-top:1px solid var(--divider-color)}
+      .dev{display:grid;grid-template-columns:28px 1fr auto auto;gap:10px;align-items:center;padding:10px 0}
+      .dev ha-icon{color:var(--secondary-text-color)}.dev.run ha-icon{color:var(--success-color,#43a047)}
+      .name{font-weight:500}.sub{font-size:.8rem;color:var(--secondary-text-color)}
+      .pw{font-variant-numeric:tabular-nums;font-size:.9rem;color:var(--secondary-text-color);min-width:52px;text-align:right}
+      .seg{display:flex;border:1px solid var(--divider-color);border-radius:8px;overflow:hidden}
+      .seg button{border:0;background:none;color:var(--primary-text-color);padding:6px 10px;font:inherit;font-size:.8rem;cursor:pointer}
+      .seg button.on{color:#fff}.seg .on.off{background:var(--disabled-color,#9e9e9e)}
+      .seg .on.smart{background:var(--success-color,#43a047)}.seg .on.fast{background:var(--warning-color,#fb8c00)}
+      .plan{margin:0 0 10px 38px;font-size:.85rem}.plan summary{cursor:pointer;color:var(--secondary-text-color)}
+      .pf{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:8px;align-items:end}
+      .pf label{display:flex;flex-direction:column;gap:3px;font-size:.75rem;color:var(--secondary-text-color)}
+      .pf label.tg{flex-direction:row;align-items:center;gap:6px;font-size:.85rem;color:var(--primary-text-color)}
+      .pf input[type=time],.pf input[type=number]{font:inherit;padding:5px 8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);width:110px}
+      .empty,.pad{padding:12px;color:var(--secondary-text-color)}
+      @media (max-width:420px){.dev{grid-template-columns:28px 1fr auto}.pw{display:none}.seg{grid-column:1/-1}.plan{margin-left:0}}
+    </style>
+    <ha-card>
+      <div class="top"><div class="sun"><ha-icon icon="mdi:white-balance-sunny"></ha-icon></div>
+        <div><div class="big">${isNaN(surplus) ? "–" : fmtW(surplus)}</div><div class="lbl">${t.surplus}</div></div></div>
+      <div class="tiles">
+        <div class="tile"><div class="lbl">${importing ? t.grid_in : t.grid_out}</div>
+          <div class="v"><span class="arrow">${importing ? "↓" : "↑"}</span> ${fmtW(grid == null ? null : Math.abs(grid))}</div></div>
+        <div class="tile"><div class="lbl">${t.battery}${prio ? ` · ${t.prio} ${prio} %` : ""}</div>
+          <div class="v">${pct == null ? "–" : Math.round(pct) + " %"}</div>
+          ${pct == null ? "" : `<div class="bar"><i style="width:${pct}%"></i>${prio ? `<b style="left:${prio}%"></b>` : ""}</div>`}</div>
+      </div>
+      <h4>${t.chart}</h4>${this._areaChart(this._hist, t)}
+      ${this._priceChart(a, allSlots, t)}
+      <h4>${t.devices}</h4>${devices}
+    </ha-card>`;
+
+    const root = this.shadowRoot;
+    root.querySelectorAll(".seg button").forEach((b) =>
+      b.addEventListener("click", () => this._call("select", "select_option", { entity_id: b.dataset.e, option: b.dataset.m })));
+    root.querySelectorAll("details.plan").forEach((el) =>
+      el.addEventListener("toggle", () => { this._open[el.dataset.n] = el.open; }));
+    root.querySelectorAll(".pf input").forEach((i) => i.addEventListener("change", () => {
+      const e = i.dataset.e, k = i.dataset.k;
+      if (k === "time") this._call("time", "set_value", { entity_id: e, time: i.value + ":00" });
+      else if (k === "energy") this._call("number", "set_value", { entity_id: e, value: parseFloat(i.value) || 0 });
+      else this._call("switch", i.checked ? "turn_on" : "turn_off", { entity_id: e });
+    }));
+  }
+}
+customElements.define("solar-control-card", SolarControlCard);
+window.customCards = window.customCards || [];
+window.customCards.push({ type: "solar-control-card", name: "Solar Control",
+  description: "Surplus, charts, prices, plans and controlled devices" });

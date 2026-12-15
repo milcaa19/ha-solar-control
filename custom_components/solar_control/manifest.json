@@ -1,0 +1,17 @@
+{
+  "domain": "solar_control",
+  "name": "Solar Control",
+  "version": "0.2.0",
+  "documentation": "https://github.com/CHANGE-ME/solar-control",
+  "issue_tracker": "https://github.com/CHANGE-ME/solar-control/issues",
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": [],
+  "requirements": [],
+  "iot_class": "calculated",
+  "integration_type": "service",
+  "after_dependencies": [
+    "http",
+    "frontend"
+  ]
+}

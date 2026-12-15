@@ -1,0 +1,217 @@
+from homeassistant.config_entries import ConfigSubentryData
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+
+from custom_components.solar_control.const import DOMAIN
+
+SITE = {"name": "Dům", "grid_power_entity": "sensor.grid", "grid_invert": False,
+        "residual_power": 100, "battery_priority_soc": 0}
+
+COMMON = {"priority": 5, "start_delay": 0, "stop_delay": 0, "min_on": 0, "min_off": 0}
+
+
+def wallbox(**kw):
+    return {"name": "Garáž", "kind": "current", "load_power_entity": "sensor.wb_power",
+            "connector_entity": "sensor.wb_connector", "connected_states": "connected,charging",
+            "current_entity": "number.wb_current", "enable_entity": "select.wb_mode",
+            "enable_on_option": "Fast", "enable_off_option": "Stop",
+            "min_current": 6, "max_current": 16, "phases": 3, "voltage": 230, **COMMON, **kw}
+
+
+def boiler(name="Bojler", sw="switch.boiler", power=2000, **kw):
+    return {"name": name, "kind": "switch", "enable_entity": sw, "rated_power": power, **COMMON, **kw}
+
+
+def sub(data):
+    return ConfigSubentryData(data=data, subentry_type="device", title=data["name"],
+                              unique_id=data["name"])
+
+
+async def setup(hass, devices, site=None):
+    entry = MockConfigEntry(domain=DOMAIN, data={**SITE, **(site or {})}, title="Dům",
+                            subentries_data=[sub(d) for d in devices])
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def set_mode(hass, entry, name, mode):
+    coord = hass.data[DOMAIN][entry.entry_id]
+    next(d for d in coord.devices.values() if d.title == name).mode = mode
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def set_modes(hass, entry, modes: dict):
+    coord = hass.data[DOMAIN][entry.entry_id]
+    for d in coord.devices.values():
+        if d.title in modes:
+            d.mode = modes[d.title]
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_charger_fast_sets_current_and_select(hass):
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("sensor.wb_connector", "connected")
+    hass.states.async_set("sensor.wb_power", "0")
+    cur = async_mock_service(hass, "number", "set_value")
+    entry = await setup(hass, [wallbox()])
+    sel_calls = async_mock_service(hass, "select", "select_option")
+    await set_mode(hass, entry, "Garáž", "fast")
+    assert cur[-1].data["value"] == 16
+    assert sel_calls[-1].data["option"] == "Fast"
+
+
+async def test_smart_follows_export(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    hass.states.async_set("sensor.wb_connector", "connected")
+    hass.states.async_set("sensor.wb_power", "0")
+    cur = async_mock_service(hass, "number", "set_value")
+    entry = await setup(hass, [wallbox()])
+    async_mock_service(hass, "select", "select_option")
+    await set_mode(hass, entry, "Garáž", "smart")
+    assert cur[-1].data["value"] == 7
+
+
+async def test_two_devices_share_surplus_by_priority(hass):
+    hass.states.async_set("sensor.grid", "-2500")  # room for ONE 2 kW boiler
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler("Vysoká", "switch.high", priority=9),
+                               boiler("Nízká", "switch.low", priority=1)])
+    await set_modes(hass, entry, {"Nízká": "smart", "Vysoká": "smart"})
+    targets = {c.data["entity_id"] for c in on}
+    assert targets == {"switch.high"}
+
+
+async def test_second_device_starts_when_surplus_grows(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler("A", "switch.a", priority=9), boiler("B", "switch.b", priority=1)])
+    await set_modes(hass, entry, {"A": "smart", "B": "smart"})
+    assert {c.data["entity_id"] for c in on} == {"switch.a", "switch.b"}
+
+
+async def test_battery_has_priority(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    hass.states.async_set("sensor.bat", "30")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={"battery_soc_entity": "sensor.bat", "battery_priority_soc": 50})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+    hass.states.async_set("sensor.bat", "80")
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert on
+
+
+async def test_unplugged_stays_off(hass):
+    hass.states.async_set("sensor.grid", "-9000")
+    hass.states.async_set("sensor.wb_connector", "disconnected")
+    cur = async_mock_service(hass, "number", "set_value")
+    entry = await setup(hass, [wallbox()])
+    await set_mode(hass, entry, "Garáž", "smart")
+    assert not cur
+
+
+async def test_unavailable_grid_switches_boiler_off(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    async_mock_service(hass, "switch", "turn_on")
+    off = async_mock_service(hass, "switch", "turn_off")
+    entry = await setup(hass, [boiler()])
+    await set_mode(hass, entry, "Bojler", "smart")
+    hass.states.async_set("sensor.grid", "unavailable")
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert off and off[-1].data["entity_id"] == "switch.boiler"
+
+
+async def test_allow_condition_blocks(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    hass.states.async_set("binary_sensor.cold", "off")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler(allow_entity="binary_sensor.cold")])
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+    hass.states.async_set("binary_sensor.cold", "on")
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert on
+
+
+async def test_cheap_price_forces_device_on(hass):
+    hass.states.async_set("sensor.grid", "500")  # importing, no surplus at all
+    hass.states.async_set("sensor.price", "1.2")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler(cheap_enabled=True)],
+                        site={"price_entity": "sensor.price", "cheap_price_limit": 2.0})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert on
+    coord = hass.data[DOMAIN][entry.entry_id]
+    assert coord.data[next(iter(coord.devices))]["reason"] == "cheap grid"
+
+
+async def test_expensive_price_does_not_force(hass):
+    hass.states.async_set("sensor.grid", "500")
+    hass.states.async_set("sensor.price", "5.0")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler(cheap_enabled=True)],
+                        site={"price_entity": "sensor.price", "cheap_price_limit": 2.0})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+
+
+async def test_plan_forces_when_deadline_is_tight(hass):
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    hass.states.async_set("sensor.grid", "500")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()])
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    dev.mode = "smart"
+    dev.plan_time = (dt_util.now() + timedelta(hours=1)).time()
+    dev.plan_energy = 10.0  # 5 h of a 2 kW boiler, only 1 h left -> must start now
+    dev.plan_active = True
+    coord.activate_plan(dev)
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+    assert on
+    assert dev.plan_status == "charging"
+
+
+async def test_plan_waits_when_there_is_time(hass):
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    hass.states.async_set("sensor.grid", "500")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()])
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    dev.mode = "smart"
+    dev.plan_time = (dt_util.now() + timedelta(hours=10)).time()
+    dev.plan_energy = 2.0  # 1 h needed, 10 h available, no prices -> last-minute window
+    dev.plan_active = True
+    coord.activate_plan(dev)
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+    assert not on
+    assert dev.plan_status == "scheduled"
+    assert dev.plan_slots
+
+
+async def test_plan_done_after_energy_delivered(hass):
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+    hass.states.async_set("sensor.grid", "500")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()])
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    dev.mode = "smart"
+    dev.plan_time = (dt_util.now() + timedelta(hours=1)).time()
+    dev.plan_energy = 10.0
+    dev.plan_active = True
+    coord.activate_plan(dev)
+    dev.plan_delivered = 10.0
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+    assert dev.plan_status == "done"
+    assert not on

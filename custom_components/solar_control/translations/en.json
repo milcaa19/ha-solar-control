@@ -1,0 +1,158 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Solar site",
+        "description": "Grid meter and battery shared by all devices. Grid power: positive = import.",
+        "data": {
+          "name": "Name",
+          "grid_power_entity": "Grid power sensor (W)",
+          "grid_invert": "Grid sensor positive = export",
+          "battery_soc_entity": "Battery charge sensor (%, optional)",
+          "battery_priority_soc": "Battery has priority below (0 = off)",
+          "residual_power": "Reserve",
+          "price_entity": "Electricity price sensor (optional)",
+          "cheap_price_limit": "Cheap price limit"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "Already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Site settings",
+        "data": {
+          "battery_priority_soc": "Battery has priority below (0 = off)",
+          "residual_power": "Reserve",
+          "grid_invert": "Grid sensor positive = export",
+          "price_entity": "Electricity price sensor",
+          "cheap_price_limit": "Cheap price limit"
+        }
+      }
+    }
+  },
+  "selector": {
+    "kind": {
+      "options": {
+        "current": "Charger (adjustable current)",
+        "switch": "Socket / appliance (on/off)"
+      }
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Mode",
+        "state": {
+          "off": "Off",
+          "smart": "Smart (solar surplus)",
+          "fast": "Fast"
+        }
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status"
+      },
+      "target_current": {
+        "name": "Target current"
+      },
+      "surplus": {
+        "name": "Surplus"
+      },
+      "plan_status": {
+        "name": "Plan",
+        "state": {
+          "inactive": "Inactive",
+          "scheduled": "Scheduled",
+          "charging": "Charging by plan",
+          "done": "Done",
+          "finished": "Finished",
+          "incomplete": "Set time and energy"
+        }
+      }
+    },
+    "switch": {
+      "plan_active": {
+        "name": "Plan active"
+      },
+      "plan_repeat": {
+        "name": "Repeat daily"
+      }
+    },
+    "time": {
+      "plan_departure": {
+        "name": "Departure time"
+      }
+    },
+    "number": {
+      "plan_energy": {
+        "name": "Energy to deliver"
+      }
+    }
+  },
+  "config_subentries": {
+    "device": {
+      "title": "Device",
+      "entry_type": "Device",
+      "initiate_flow": {
+        "user": "Add device"
+      },
+      "step": {
+        "user": {
+          "title": "Add a device",
+          "description": "Charger with adjustable current, or any device that only switches on and off (boiler, heat pump, heater, socket).",
+          "data": {
+            "name": "Name",
+            "kind": "Type"
+          }
+        },
+        "charger": {
+          "title": "Charger",
+          "data": {
+            "load_power_entity": "Power sensor (W, optional)",
+            "connector_entity": "Cable connected sensor (optional)",
+            "connected_states": "States meaning connected (comma separated)",
+            "current_entity": "Charging current number (optional)",
+            "enable_entity": "Start/stop entity: switch or select (optional)",
+            "enable_on_option": "Select option to start",
+            "enable_off_option": "Select option to stop",
+            "min_current": "Minimum current",
+            "max_current": "Maximum current",
+            "phases": "Phases",
+            "voltage": "Voltage",
+            "priority": "Priority (10 = first)",
+            "start_delay": "Start delay",
+            "stop_delay": "Stop delay",
+            "min_on": "Minimum on time",
+            "min_off": "Minimum off time",
+            "allow_entity": "Allow only when this is on (optional)",
+            "cheap_enabled": "Run in cheap price hours"
+          }
+        },
+        "switch": {
+          "title": "Switched device",
+          "description": "Boiler, heat pump (e.g. SG Ready relay), heater, socket. Turned on when there is enough surplus.",
+          "data": {
+            "enable_entity": "Switch to control",
+            "rated_power": "Power draw when on",
+            "load_power_entity": "Power sensor (W, optional)",
+            "priority": "Priority (10 = first)",
+            "start_delay": "Start delay",
+            "stop_delay": "Stop delay",
+            "min_on": "Minimum on time",
+            "min_off": "Minimum off time",
+            "allow_entity": "Allow only when this is on (optional)",
+            "cheap_enabled": "Run in cheap price hours"
+          }
+        }
+      },
+      "abort": {
+        "reconfigure_successful": "Saved"
+      }
+    }
+  }
+}
