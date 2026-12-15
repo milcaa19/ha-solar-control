@@ -28,10 +28,11 @@ Chybí: plán podle SoC auta, okruhy (load management), 1P/3P přepínání, not
 
 ## Další kroky (pořadí)
 1. Dozkoušet řízení na jednom zařízení (spínač, ~800 W) s krátkými časy a dohledem; opravit, co se ukáže.
-2. **Přebytek bez povolených přetoků (nulový export).** Dnes je přebytek jen `-síť - rezerva`, u nulového exportu je síť ~0 a řízení nenastartuje.
-   Přidat režim výpočtu: přebytek = výkon FVE - spotřeba domu bez řízených zařízení - rezerva (spotřebu lze složit z FVE, sítě a výkonu baterie).
-   Pozor na škrcení střídače: výroba = spotřeba i při plném slunci. Řešit podle chování sítě po zapnutí zátěže při plné baterii (jako evcc), nutno ověřit na reálném střídači.
-   V nastavení lokality: přepínač režimu a volitelné entity (FVE, spotřeba domu, výkon baterie).
+2. **Přebytek bez povolených přetoků (nulový export): implementováno, neověřeno naživo.**
+   Přebytek = -síť - rezerva - vybíjení baterie + nabíjení baterie (jen nad úrovní přednosti baterie) + vlastní příkon řízených zařízení, nejvýše výroba FVE.
+   Škrcená výroba (střídač drží FVE na úrovni spotřeby, baterie plná, síť ~0): volitelný senzor "výkon, který by FVE mohla dát teď"
+   (dostupný výkon ze střídače, nebo předpověď); rozdíl proti skutečné výrobě se přičte, jen když je baterie >= 95 %, nabíjení < 50 W a není odběr.
+   Bez toho senzoru se škrcená výroba nepozná. Ověřit přes den na reálném střídači (GoodWe, Chisage Modbus, Solax).
 3. **Střídač a baterie jako celek (Chisage ESS přes Modbus, Solax, GoodWe).** Zůstává obecné nad entitami z HA, bez ovladačů pro konkrétní značky.
    Jedno místo v nastavení lokality: čtení (FVE, baterie výkon a SoC, síť, spotřeba) a řízení (režim baterie, limit nabíjení/vybíjení, limit exportu).
    Předvolby pro značky jen předvyplní doporučené entity. Potřebuje reálná jména entit, nehádat.

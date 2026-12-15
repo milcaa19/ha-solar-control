@@ -11,6 +11,7 @@
           "battery_power_entity": "Senzor výkonu baterie (W, volitelné)",
           "battery_discharge_positive": "Senzor baterie: kladný = vybíjení",
           "pv_power_entity": "Senzor výkonu FVE (W, volitelné)",
+          "pv_available_entity": "Výkon, který by FVE mohla dát teď (W, volitelné; pro systémy s blokovaným exportem)",
           "battery_soc_entity": "Senzor nabití baterie (%, volitelné)",
           "battery_priority_soc": "Baterie má přednost pod (0 = vypnuto)",
           "residual_power": "Rezerva",
@@ -34,6 +35,7 @@
           "battery_power_entity": "Senzor výkonu baterie (W, volitelné)",
           "battery_discharge_positive": "Senzor baterie: kladný = vybíjení",
           "pv_power_entity": "Senzor výkonu FVE (W, volitelné)",
+          "pv_available_entity": "Výkon, který by FVE mohla dát teď (W, volitelné; pro systémy s blokovaným exportem)",
           "price_entity": "Senzor ceny elektřiny",
           "cheap_price_limit": "Limit levné ceny"
         }

@@ -12,6 +12,7 @@ CONF_RESIDUAL = "residual_power"
 CONF_BATTERY_POWER = "battery_power_entity"
 CONF_BATTERY_DISCHARGE_POSITIVE = "battery_discharge_positive"
 CONF_PV_POWER = "pv_power_entity"
+CONF_PV_AVAILABLE = "pv_available_entity"
 CONF_PRICE_ENTITY = "price_entity"
 CONF_CHEAP_LIMIT = "cheap_price_limit"
 
@@ -50,6 +51,7 @@ DEFAULT_CONNECTED_STATES = "connected,charging,on,home"
 DEFAULT_ENABLE_ON = "Fast"
 DEFAULT_ENABLE_OFF = "Stop"
 UPDATE_INTERVAL_SECONDS = 10
+BATTERY_FULL_SOC = 95  # at or above this the battery takes no more, so a curtailing inverter may hold PV back
 RECONCILE_GRACE_SECONDS = 30  # after a command, give the device this long before judging its state
 
 PLAN_PLATFORMS = ["select", "sensor", "switch", "time", "number"]

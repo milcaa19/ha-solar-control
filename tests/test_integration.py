@@ -332,3 +332,73 @@ async def test_unavailable_battery_power_is_safe(hass):
     entry = await setup(hass, [boiler()], site={"battery_power_entity": "sensor.batp"})
     await set_mode(hass, entry, "Bojler", "smart")
     assert not on
+
+
+BAT = {"battery_power_entity": "sensor.batp", "battery_soc_entity": "sensor.soc"}
+
+
+async def test_zero_export_battery_charge_is_available_above_priority_soc(hass):
+    hass.states.async_set("sensor.grid", "0")        # export is blocked: grid stays at zero
+    hass.states.async_set("sensor.batp", "-2500")    # the surplus goes into the battery (2.5 kW)
+    hass.states.async_set("sensor.soc", "80")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={**BAT, "battery_priority_soc": 50})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert on
+
+
+async def test_zero_export_battery_first_below_priority_soc(hass):
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("sensor.batp", "-2500")
+    hass.states.async_set("sensor.soc", "30")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={**BAT, "battery_priority_soc": 50})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+
+
+async def test_charging_does_not_count_without_battery_power_sensor(hass):
+    hass.states.async_set("sensor.grid", "0")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()])
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+
+
+async def test_curtailed_pv_headroom_when_battery_full(hass):
+    hass.states.async_set("sensor.grid", "0")        # inverter holds production at the house load
+    hass.states.async_set("sensor.batp", "0")
+    hass.states.async_set("sensor.soc", "100")
+    hass.states.async_set("sensor.pv", "1000")
+    hass.states.async_set("sensor.pvmax", "4000")    # what the panels could deliver right now
+    on = async_mock_service(hass, "switch", "turn_on")
+    site = {**BAT, "pv_power_entity": "sensor.pv", "pv_available_entity": "sensor.pvmax"}
+    entry = await setup(hass, [boiler()], site=site)
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert on
+
+
+async def test_no_headroom_while_battery_not_full(hass):
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("sensor.batp", "0")
+    hass.states.async_set("sensor.soc", "60")
+    hass.states.async_set("sensor.pv", "1000")
+    hass.states.async_set("sensor.pvmax", "4000")
+    on = async_mock_service(hass, "switch", "turn_on")
+    site = {**BAT, "pv_power_entity": "sensor.pv", "pv_available_entity": "sensor.pvmax"}
+    entry = await setup(hass, [boiler()], site=site)
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+
+
+async def test_no_headroom_while_importing_from_grid(hass):
+    hass.states.async_set("sensor.grid", "800")      # importing: nothing is curtailed
+    hass.states.async_set("sensor.batp", "0")
+    hass.states.async_set("sensor.soc", "100")
+    hass.states.async_set("sensor.pv", "1000")
+    hass.states.async_set("sensor.pvmax", "4000")
+    on = async_mock_service(hass, "switch", "turn_on")
+    site = {**BAT, "pv_power_entity": "sensor.pv", "pv_available_entity": "sensor.pvmax"}
+    entry = await setup(hass, [boiler()], site=site)
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on

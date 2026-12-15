@@ -22,7 +22,7 @@ from .const import (
     CONF_RESIDUAL, CONF_START_DELAY, CONF_STOP_DELAY, CONF_VOLTAGE, DEFAULT_CONNECTED_STATES,
     DEFAULT_ENABLE_OFF, DEFAULT_ENABLE_ON, DOMAIN, KIND_CURRENT, MODE_FAST, MODE_OFF,
     MODE_SMART, UPDATE_INTERVAL_SECONDS, CONF_BATTERY_DISCHARGE_POSITIVE, CONF_BATTERY_POWER,
-    CONF_PV_POWER, RECONCILE_GRACE_SECONDS,
+    CONF_PV_POWER, RECONCILE_GRACE_SECONDS, CONF_PV_AVAILABLE, BATTERY_FULL_SOC,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -207,21 +207,30 @@ class SolarControlCoordinator(DataUpdateCoordinator):
                 reason = "cheap grid"
             forced[dev.subentry_id] = reason
 
-        # Battery discharge and the PV cap: grid ~0 can mean "the battery is feeding the house", not surplus.
-        bat_ent, pv_ent = site.get(CONF_BATTERY_POWER), site.get(CONF_PV_POWER)
-        bat = self._float(bat_ent) if bat_ent else 0.0
+        # Surplus.  Grid ~0 does not mean "no surplus" (export blocked: it sits in the battery or is
+        # curtailed by the inverter) nor "surplus" (the battery may be feeding the house).
+        bat_ent, pv_ent, pot_ent = site.get(CONF_BATTERY_POWER), site.get(CONF_PV_POWER), site.get(CONF_PV_AVAILABLE)
+        bat = self._float(bat_ent) if bat_ent else 0.0           # + = discharging
         if bat is not None and not site.get(CONF_BATTERY_DISCHARGE_POSITIVE, True):
             bat = -bat
         discharge = None if bat is None else max(bat, 0.0)
+        charge = 0.0 if bat is None else max(-bat, 0.0)
         pv = self._float(pv_ent) if pv_ent else None
         inputs_ok = discharge is not None and not (pv_ent and pv is None)
 
         pool = None
         if grid is not None and inputs_ok:
-            pool = -grid - residual - discharge + sum(
-                self._own_power(d) for d in self.devices.values() if d.controller.on)
+            own = sum(self._own_power(d) for d in self.devices.values() if d.controller.on)
+            # above the priority level the battery's charging power is free for the devices too
+            pool = -grid - residual - discharge + (0.0 if battery_first else charge) + own
             if pv is not None:
                 pool = min(pool, max(pv, 0.0))   # nothing to share beyond what the panels make
+                # export blocked and battery full: the inverter holds the panels back to the house
+                # load; the sensor for what they could deliver says how much room there really is
+                potential = self._float(pot_ent) if pot_ent else None
+                if (potential is not None and grid <= residual and charge < 50
+                        and (soc is None or soc >= BATTERY_FULL_SOC)):
+                    pool += max(potential - pv, 0.0)
 
         # manual fast first, then smart by priority (higher number first), then the rest
         def order(d: Device):
