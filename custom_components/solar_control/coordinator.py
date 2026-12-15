@@ -21,7 +21,8 @@ from .const import (
     CONF_MIN_CURRENT, CONF_MIN_OFF, CONF_MIN_ON, CONF_PHASES, CONF_PRIORITY, CONF_RATED_POWER,
     CONF_RESIDUAL, CONF_START_DELAY, CONF_STOP_DELAY, CONF_VOLTAGE, DEFAULT_CONNECTED_STATES,
     DEFAULT_ENABLE_OFF, DEFAULT_ENABLE_ON, DOMAIN, KIND_CURRENT, MODE_FAST, MODE_OFF,
-    MODE_SMART, UPDATE_INTERVAL_SECONDS,
+    MODE_SMART, UPDATE_INTERVAL_SECONDS, CONF_BATTERY_DISCHARGE_POSITIVE, CONF_BATTERY_POWER,
+    CONF_PV_POWER, RECONCILE_GRACE_SECONDS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,6 +37,7 @@ class Device:
     controller: ctl.Controller
     mode: str = MODE_OFF
     last_applied: tuple | None = None
+    last_apply_ts: float = 0.0        # monotonic time of our last command
     last_error: str | None = None
     # charging plan (energy by departure)
     plan_active: bool = False
@@ -205,10 +207,21 @@ class SolarControlCoordinator(DataUpdateCoordinator):
                 reason = "cheap grid"
             forced[dev.subentry_id] = reason
 
+        # Battery discharge and the PV cap: grid ~0 can mean "the battery is feeding the house", not surplus.
+        bat_ent, pv_ent = site.get(CONF_BATTERY_POWER), site.get(CONF_PV_POWER)
+        bat = self._float(bat_ent) if bat_ent else 0.0
+        if bat is not None and not site.get(CONF_BATTERY_DISCHARGE_POSITIVE, True):
+            bat = -bat
+        discharge = None if bat is None else max(bat, 0.0)
+        pv = self._float(pv_ent) if pv_ent else None
+        inputs_ok = discharge is not None and not (pv_ent and pv is None)
+
         pool = None
-        if grid is not None:
-            pool = -grid - residual + sum(
+        if grid is not None and inputs_ok:
+            pool = -grid - residual - discharge + sum(
                 self._own_power(d) for d in self.devices.values() if d.controller.on)
+            if pv is not None:
+                pool = min(pool, max(pv, 0.0))   # nothing to share beyond what the panels make
 
         # manual fast first, then smart by priority (higher number first), then the rest
         def order(d: Device):
@@ -235,7 +248,8 @@ class SolarControlCoordinator(DataUpdateCoordinator):
                                     "plan_departure": dev.plan_departure,
                                     "plan_remaining": max(dev.plan_energy - dev.plan_delivered, 0.0)}
         out["site"] = {"surplus_w": None if pool is None else round(max(pool, 0.0)),
-                       "grid_import_w": grid, "battery_soc": soc, "battery_first": battery_first,
+                       "grid_import_w": grid, "battery_soc": soc, "battery_discharge_w": discharge,
+                       "pv_w": pv, "battery_first": battery_first,
                        "price": price, "prices": [[a, b, c] for a, b, c in price_slots],
                        "cheap_limit": cheap_limit}
         return out
@@ -243,7 +257,7 @@ class SolarControlCoordinator(DataUpdateCoordinator):
     # -- apply -----------------------------------------------------------
     async def _apply(self, dev: Device, d: ctl.Decision) -> None:
         key = (d.on, round(d.current, 1))
-        if key == dev.last_applied:
+        if key == dev.last_applied and not self._drifted(dev, d):
             return
         c = dev.c
         try:
@@ -251,10 +265,38 @@ class SolarControlCoordinator(DataUpdateCoordinator):
                 await self._call("number", "set_value", c[CONF_CURRENT_ENTITY], {"value": d.current})
             await self._set_enabled(dev, d.on)
             dev.last_applied = key
+            dev.last_apply_ts = time.monotonic()
             dev.last_error = None
         except Exception as err:  # keep the loop alive; retry next cycle
             dev.last_error = str(err)
             _LOGGER.exception("Failed to apply %s to %s", d, dev.title)
+
+    def _actual_on(self, dev: Device) -> bool | None:
+        """What the start/stop entity really says right now; None when it cannot be told."""
+        ent = dev.c.get(CONF_ENABLE_ENTITY)
+        st = self.hass.states.get(ent) if ent else None
+        if st is None:
+            return None
+        state = str(st.state).lower()
+        if ent.split(".", 1)[0] == "select":
+            if state == str(dev.c.get(CONF_ENABLE_ON, DEFAULT_ENABLE_ON)).lower():
+                return True
+            if state == str(dev.c.get(CONF_ENABLE_OFF, DEFAULT_ENABLE_OFF)).lower():
+                return False
+            return None
+        return True if state == "on" else False if state == "off" else None
+
+    def _drifted(self, dev: Device, d: ctl.Decision) -> bool:
+        """We believe the device is as commanded, but it is not (switched by hand, lost command).
+        Only for devices we actively manage (Smart/Fast); Off is not enforced every cycle."""
+        if dev.mode == MODE_OFF or time.monotonic() - dev.last_apply_ts < RECONCILE_GRACE_SECONDS:
+            return False
+        actual = self._actual_on(dev)
+        if actual is None or actual == d.on:
+            return False
+        _LOGGER.warning("%s is %s but should be %s, sending the command again",
+                        dev.title, "on" if actual else "off", "on" if d.on else "off")
+        return True
 
     async def _set_enabled(self, dev: Device, on: bool) -> None:
         ent = dev.c.get(CONF_ENABLE_ENTITY)

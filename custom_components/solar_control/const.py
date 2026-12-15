@@ -9,6 +9,9 @@ CONF_GRID_INVERT = "grid_invert"
 CONF_BATTERY_SOC = "battery_soc_entity"
 CONF_BATTERY_PRIORITY_SOC = "battery_priority_soc"
 CONF_RESIDUAL = "residual_power"
+CONF_BATTERY_POWER = "battery_power_entity"
+CONF_BATTERY_DISCHARGE_POSITIVE = "battery_discharge_positive"
+CONF_PV_POWER = "pv_power_entity"
 CONF_PRICE_ENTITY = "price_entity"
 CONF_CHEAP_LIMIT = "cheap_price_limit"
 
@@ -47,5 +50,6 @@ DEFAULT_CONNECTED_STATES = "connected,charging,on,home"
 DEFAULT_ENABLE_ON = "Fast"
 DEFAULT_ENABLE_OFF = "Stop"
 UPDATE_INTERVAL_SECONDS = 10
+RECONCILE_GRACE_SECONDS = 30  # after a command, give the device this long before judging its state
 
 PLAN_PLATFORMS = ["select", "sensor", "switch", "time", "number"]

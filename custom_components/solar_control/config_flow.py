@@ -8,6 +8,7 @@ from homeassistant.config_entries import ConfigSubentryFlow, SubentryFlowResult
 from homeassistant.helpers import selector as sel
 
 from .const import (
+    CONF_BATTERY_DISCHARGE_POSITIVE, CONF_BATTERY_POWER, CONF_PV_POWER,
     CONF_ALLOW_ENTITY, CONF_CHEAP, CONF_CHEAP_LIMIT, CONF_PRICE_ENTITY, CONF_BATTERY_PRIORITY_SOC, CONF_BATTERY_SOC, CONF_CONNECTED_STATES,
     CONF_CONNECTOR, CONF_CURRENT_ENTITY, CONF_ENABLE_ENTITY, CONF_ENABLE_OFF, CONF_ENABLE_ON,
     CONF_GRID_INVERT, CONF_GRID_POWER, CONF_KIND, CONF_LOAD_POWER, CONF_MAX_CURRENT,
@@ -42,6 +43,9 @@ class SolarControlFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Required(CONF_GRID_POWER): _ent(["sensor"]),
             vol.Required(CONF_GRID_INVERT, default=False): bool,
             vol.Optional(CONF_BATTERY_SOC): _ent(["sensor"]),
+            vol.Optional(CONF_BATTERY_POWER): _ent(["sensor"]),
+            vol.Required(CONF_BATTERY_DISCHARGE_POSITIVE, default=True): bool,
+            vol.Optional(CONF_PV_POWER): _ent(["sensor"]),
             vol.Required(CONF_BATTERY_PRIORITY_SOC, default=0): _num(0, 100, "%"),
             vol.Required(CONF_RESIDUAL, default=100): _num(0, 2000, "W"),
             vol.Optional(CONF_PRICE_ENTITY): _ent(["sensor"]),
@@ -68,11 +72,15 @@ class SiteOptionsFlow(config_entries.OptionsFlow):
         else:
             opt[vol.Optional(CONF_PRICE_ENTITY)] = _ent(["sensor"])
         opt[vol.Optional(CONF_CHEAP_LIMIT, description={"suggested_value": d.get(CONF_CHEAP_LIMIT)})] = _num(-1000, 100000, step=0.01)
+        for key in (CONF_BATTERY_POWER, CONF_PV_POWER):
+            opt[vol.Optional(key, description={"suggested_value": d.get(key)})] = _ent(["sensor"])
         return self.async_show_form(step_id="init", data_schema=vol.Schema({
             **opt,
             vol.Required(CONF_BATTERY_PRIORITY_SOC, default=d.get(CONF_BATTERY_PRIORITY_SOC, 0)): _num(0, 100, "%"),
             vol.Required(CONF_RESIDUAL, default=d.get(CONF_RESIDUAL, 100)): _num(0, 2000, "W"),
             vol.Required(CONF_GRID_INVERT, default=d.get(CONF_GRID_INVERT, False)): bool,
+            vol.Required(CONF_BATTERY_DISCHARGE_POSITIVE,
+                         default=d.get(CONF_BATTERY_DISCHARGE_POSITIVE, True)): bool,
         }))
 
 

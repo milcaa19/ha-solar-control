@@ -8,6 +8,9 @@
           "name": "Name",
           "grid_power_entity": "Grid power sensor (W)",
           "grid_invert": "Grid sensor positive = export",
+          "battery_power_entity": "Battery power sensor (W, optional)",
+          "battery_discharge_positive": "Battery meter: positive = discharging",
+          "pv_power_entity": "PV power sensor (W, optional)",
           "battery_soc_entity": "Battery charge sensor (%, optional)",
           "battery_priority_soc": "Battery has priority below (0 = off)",
           "residual_power": "Reserve",
@@ -28,6 +31,9 @@
           "battery_priority_soc": "Battery has priority below (0 = off)",
           "residual_power": "Reserve",
           "grid_invert": "Grid sensor positive = export",
+          "battery_power_entity": "Battery power sensor (W, optional)",
+          "battery_discharge_positive": "Battery meter: positive = discharging",
+          "pv_power_entity": "PV power sensor (W, optional)",
           "price_entity": "Electricity price sensor",
           "cheap_price_limit": "Cheap price limit"
         }

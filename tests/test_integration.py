@@ -260,3 +260,75 @@ async def test_battery_priority_slider_takes_effect(hass):
                                    blocking=True)
     await hass.async_block_till_done()
     assert hass.data[DOMAIN][entry.entry_id].data["site"]["battery_first"] is True
+
+
+async def test_external_switch_off_is_corrected(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    hass.states.async_set("switch.boiler", "off")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()])
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert len(on) == 1
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    await coord.async_refresh()
+    assert len(on) == 1                      # state still lags right after our command: do not repeat
+    dev.last_apply_ts -= 100                 # the switch is still off a minute later: someone switched it
+    await coord.async_refresh()
+    assert len(on) == 2
+
+
+async def test_off_mode_is_not_enforced_every_cycle(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    hass.states.async_set("switch.boiler", "on")
+    off = async_mock_service(hass, "switch", "turn_off")
+    entry = await setup(hass, [boiler()])
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    n = len(off)
+    dev.last_apply_ts -= 100
+    await coord.async_refresh()
+    assert len(off) == n
+
+
+async def test_battery_discharge_is_not_surplus(hass):
+    hass.states.async_set("sensor.grid", "-2500")   # looks like 2.5 kW export ...
+    hass.states.async_set("sensor.batp", "1000")    # ... but 1 kW of it comes from the battery
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={"battery_power_entity": "sensor.batp"})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+    hass.states.async_set("sensor.batp", "0")
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert on
+
+
+async def test_discharge_sign_can_be_flipped(hass):
+    hass.states.async_set("sensor.grid", "-2500")
+    hass.states.async_set("sensor.batp", "-1000")   # this meter: negative = discharging
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={"battery_power_entity": "sensor.batp",
+                                                 "battery_discharge_positive": False})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+
+
+async def test_surplus_never_exceeds_pv_production(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    hass.states.async_set("sensor.pv", "0")          # night: nothing to share
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={"pv_power_entity": "sensor.pv"})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on
+    hass.states.async_set("sensor.pv", "6000")
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert on
+
+
+async def test_unavailable_battery_power_is_safe(hass):
+    hass.states.async_set("sensor.grid", "-5000")
+    hass.states.async_set("sensor.batp", "unavailable")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={"battery_power_entity": "sensor.batp"})
+    await set_mode(hass, entry, "Bojler", "smart")
+    assert not on

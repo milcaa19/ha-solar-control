@@ -8,6 +8,9 @@
           "name": "Název",
           "grid_power_entity": "Senzor výkonu sítě (W)",
           "grid_invert": "Senzor sítě: kladný = dodávka",
+          "battery_power_entity": "Senzor výkonu baterie (W, volitelné)",
+          "battery_discharge_positive": "Senzor baterie: kladný = vybíjení",
+          "pv_power_entity": "Senzor výkonu FVE (W, volitelné)",
           "battery_soc_entity": "Senzor nabití baterie (%, volitelné)",
           "battery_priority_soc": "Baterie má přednost pod (0 = vypnuto)",
           "residual_power": "Rezerva",
@@ -28,6 +31,9 @@
           "battery_priority_soc": "Baterie má přednost pod (0 = vypnuto)",
           "residual_power": "Rezerva",
           "grid_invert": "Senzor sítě: kladný = dodávka",
+          "battery_power_entity": "Senzor výkonu baterie (W, volitelné)",
+          "battery_discharge_positive": "Senzor baterie: kladný = vybíjení",
+          "pv_power_entity": "Senzor výkonu FVE (W, volitelné)",
           "price_entity": "Senzor ceny elektřiny",
           "cheap_price_limit": "Limit levné ceny"
         }
