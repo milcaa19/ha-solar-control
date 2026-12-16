@@ -313,9 +313,11 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         if now >= t["until"]:
             dev.test = None
             if t["samples"]:
-                value = sum(t["samples"]) / len(t["samples"])
+                # a compressor ramps up for minutes: judge only the second half of the run
+                tail = t["samples"][len(t["samples"]) // 2:]
+                value = sum(tail) / len(tail)
                 method = "sensor" if dev.c.get(CONF_LOAD_POWER) else "balance"
-                spread = max(t["samples"]) - min(t["samples"])
+                spread = max(tail) - min(tail)
                 if value < 20:
                     dev.last_test = {"error": "no_load", "method": method}
                 elif method == "balance" and spread > max(250.0, 0.35 * value):

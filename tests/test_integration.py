@@ -617,3 +617,25 @@ async def test_measure_by_house_load_is_rejected_when_load_swings(hass):
     await coord.async_refresh()
     assert dev.last_test["error"] == "unstable"
     assert dev.controller.cfg.rated_power == 500     # the old value stays
+
+
+async def test_measure_by_house_load_ignores_the_ramp_up(hass):
+    import time
+    hass.states.async_set("sensor.grid", "500")
+    hass.states.async_set("sensor.batp", "0")
+    hass.states.async_set("sensor.pv", "0")
+    entry = await setup(hass, [boiler("Klima", "switch.boiler", 1200)],
+                        site={**BAT, "pv_power_entity": "sensor.pv"})
+    async_mock_service(hass, "switch", "turn_on")
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    await coord.async_refresh()
+    coord.toggle_test(dev)
+    now = time.monotonic()
+    dev.test["start"], dev.test["until"] = now - 200, now + 100
+    for grid in ("700", "900", "1040", "1050", "1060", "1050"):   # compressor ramps, then settles
+        hass.states.async_set("sensor.grid", grid)
+        await coord.async_refresh()
+    dev.test["until"] = now - 1
+    await coord.async_refresh()
+    assert dev.last_test.get("power") == 550
