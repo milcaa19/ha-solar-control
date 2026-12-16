@@ -568,3 +568,13 @@ async def test_climate_sets_target_temperature_on_start(hass):
     next(iter(coord.devices.values())).target_temp = 25
     await set_mode(hass, entry, "Klima", "smart")
     assert temps and temps[-1].data["temperature"] == 25
+
+
+async def test_every_entity_has_a_translated_name(hass):
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("climate.ac", "off", {"hvac_modes": ["cool", "heat", "off"]})
+    await setup(hass, [boiler(), boiler("Klima", "climate.ac", 1200)])
+    from homeassistant.helpers import entity_registry as er
+    nameless = [e.translation_key for e in er.async_get(hass).entities.values()
+                if e.platform == "solar_control" and e.translation_key and not e.original_name]
+    assert not nameless

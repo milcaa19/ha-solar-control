@@ -120,12 +120,20 @@
       "plan_energy": {
         "name": "Energie k dodání"
       },
-      "rated_power": "Spotřeba",
-      "test_minutes": "Délka měření",
-      "target_temp": "Cílová teplota"
+      "rated_power": {
+        "name": "Spotřeba"
+      },
+      "test_minutes": {
+        "name": "Délka měření"
+      },
+      "target_temp": {
+        "name": "Cílová teplota"
+      }
     },
     "button": {
-      "measure": "Změřit spotřebu"
+      "measure": {
+        "name": "Změřit spotřebu"
+      }
     }
   },
   "config_subentries": {

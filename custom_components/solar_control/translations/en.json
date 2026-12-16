@@ -120,12 +120,20 @@
       "plan_energy": {
         "name": "Energy to deliver"
       },
-      "rated_power": "Power draw",
-      "test_minutes": "Measurement length",
-      "target_temp": "Target temperature"
+      "rated_power": {
+        "name": "Power draw"
+      },
+      "test_minutes": {
+        "name": "Measurement length"
+      },
+      "target_temp": {
+        "name": "Target temperature"
+      }
     },
     "button": {
-      "measure": "Measure power draw"
+      "measure": {
+        "name": "Measure power draw"
+      }
     }
   },
   "config_subentries": {
