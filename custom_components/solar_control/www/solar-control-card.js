@@ -184,7 +184,7 @@ class SolarControlCard extends HTMLElement {
     if (!c || c.grid == null) return "";
     const sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtW(Math.abs(v));
     const r = (n, v) => v ? `<div class="cr"><span>${n}</span><b>${sg(v)}</b></div>` : "";
-    return `<details class="calc"><summary>${t.calc}</summary>
+    return `<details class="calc" ${this._open.__calc ? "open" : ""}><summary>${t.calc}</summary>
       ${r(t.c_grid, c.grid)}${r(t.c_res, c.residual)}${r(t.c_dis, c.discharge)}${r(t.c_chg, c.charge)}${r(t.c_own, c.own)}${r(t.c_head, c.headroom)}
       ${c.cap != null ? `<div class="cr"><span>${t.c_cap}</span><b>${fmtW(c.cap)}</b></div>` : ""}
       <div class="cr sum"><span>${t.c_sum}</span><b>${fmtW(surplus)}</b></div></details>`;
@@ -310,6 +310,8 @@ class SolarControlCard extends HTMLElement {
         if (cur !== want) this._call("number", "set_value", { entity_id: e, value: want });
       });
     }));
+    const cd = root.querySelector("details.calc");
+    if (cd) cd.addEventListener("toggle", () => { this._open.__calc = cd.open; });
     root.querySelectorAll("details.plan").forEach((el) =>
       el.addEventListener("toggle", () => { this._open[el.dataset.n] = el.open; }));
     root.querySelectorAll(".pf input").forEach((i) => i.addEventListener("change", () => {
