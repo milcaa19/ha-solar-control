@@ -43,3 +43,7 @@ Chybí: plán podle SoC auta, okruhy (load management), 1P/3P přepínání, not
 - Řízení výkonových zařízení: bezpečný stav při chybě má přednost před funkcí. Nové zařízení je vždy Off.
 - Žádné osobní údaje ani entity konkrétního uživatele v repozitáři (je veřejný).
 - Commity: stručné, česky nebo anglicky. Bez zmínek o modelu v kódu a komentářích.
+
+
+## Podíl z přebytku (per zařízení)
+`number.<zařízení>_podil_z_prebytku` (10–100 %, krok 10, výchozí 100). Zařízení startuje, když přebytek ≥ podíl × výkon; zbytek smí jít z baterie (jen nad prahem přednosti baterie). Posuvník je v kartě u každého zařízení.

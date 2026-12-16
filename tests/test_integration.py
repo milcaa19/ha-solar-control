@@ -428,3 +428,30 @@ async def test_headroom_ends_when_battery_has_to_help(hass):
     entry = await setup(hass, [boiler()], site=site)
     await set_mode(hass, entry, "Bojler", "smart")
     assert not on
+
+
+async def _share_case(hass, share):
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("sensor.batp", "-1300")    # 1.3 kW of surplus, the boiler needs 2 kW
+    hass.states.async_set("sensor.soc", "80")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()], site={**BAT, "battery_priority_soc": 50})
+    coord = hass.data[DOMAIN][entry.entry_id]
+    next(iter(coord.devices.values())).solar_share = share
+    await set_mode(hass, entry, "Bojler", "smart")
+    return on
+
+
+async def test_full_surplus_share_waits_for_whole_power(hass):
+    assert not await _share_case(hass, 100)
+
+
+async def test_partial_share_starts_on_part_of_surplus(hass):
+    assert await _share_case(hass, 50)    # 1.3 kW >= 50 % of 2 kW, the battery covers the rest
+
+
+async def test_solar_share_number_entity_exists(hass):
+    hass.states.async_set("sensor.grid", "0")
+    await setup(hass, [boiler()])
+    from homeassistant.helpers import entity_registry as er
+    assert [e for e in er.async_get(hass).entities.values() if e.unique_id.endswith("_solar_share")]

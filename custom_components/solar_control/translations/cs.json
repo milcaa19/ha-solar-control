@@ -100,6 +100,9 @@
       "priority": {
         "name": "Priorita"
       },
+      "solar_share": {
+        "name": "Podíl z přebytku"
+      },
       "battery_priority_soc": {
         "name": "Přednost baterie pod"
       },

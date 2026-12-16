@@ -15,7 +15,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([BatteryPrioritySoc(coord, entry)])
     for sid in coord.devices:
         async_add_entities([PlanEnergy(coord, sid, "plan_energy"),
-                            DevicePriority(coord, sid, "priority")], config_subentry_id=sid)
+                            DevicePriority(coord, sid, "priority"),
+                            DeviceSolarShare(coord, sid, "solar_share")], config_subentry_id=sid)
 
 
 class PlanEnergy(PlanEntity, NumberEntity):
@@ -64,6 +65,31 @@ class DevicePriority(PlanEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         self.dev.priority = int(value)
+        await self._changed()
+
+
+class DeviceSolarShare(PlanEntity, NumberEntity):
+    """Share of the device's power that has to come from surplus; the rest may come from the battery."""
+    _attr_native_unit_of_measurement = "%"
+    _attr_native_min_value = 10
+    _attr_native_max_value = 100
+    _attr_native_step = 10
+    _attr_mode = NumberMode.SLIDER
+
+    @property
+    def native_value(self):
+        return self.dev.solar_share
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_state()
+        if last and last.state not in ("unknown", "unavailable"):
+            try:
+                self.dev.solar_share = int(float(last.state))
+            except ValueError:
+                pass
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.dev.solar_share = int(value)
         await self._changed()
 
 

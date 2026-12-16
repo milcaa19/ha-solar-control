@@ -100,6 +100,9 @@
       "priority": {
         "name": "Priority"
       },
+      "solar_share": {
+        "name": "Share from surplus"
+      },
       "battery_priority_soc": {
         "name": "Battery priority below"
       },

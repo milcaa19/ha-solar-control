@@ -50,6 +50,7 @@ class Device:
     plan_status: str = "inactive"
     last_ts: float | None = None
     priority: int = 5                 # runtime value (number entity); the config value is the default
+    solar_share: int = 100            # % of the power that must come from surplus; the rest may come from the battery
 
 
 def _controller(c: dict) -> ctl.Controller:
@@ -254,10 +255,11 @@ class SolarControlCoordinator(DataUpdateCoordinator):
             elif dev.mode == MODE_SMART and battery_first:
                 avail = 0.0
             else:
-                avail = max(pool, 0.0)
+                # share < 100: the device may start on that part of its power; the battery covers the rest
+                avail = max(pool, 0.0) / max(dev.solar_share, 10) * 100.0
             d = dev.controller.decide(now, dev.mode, connected, allowed, avail, forced.get(dev.subentry_id))
             if pool is not None and d.on:
-                pool -= d.power
+                pool -= d.power * max(dev.solar_share, 10) / 100.0
             await self._apply(dev, d)
             out[dev.subentry_id] = {"on": d.on, "current": d.current, "reason": d.reason,
                                     "connected": connected, "allowed": allowed,

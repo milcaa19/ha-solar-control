@@ -122,6 +122,8 @@ class SurplusSensor(CoordinatorEntity, SensorEntity):
                 "rated_power": dev.c.get("rated_power"),
                 "priority": dev.priority,
                 "priority_entity": eid("number", "priority"),
+                "solar_share": dev.solar_share,
+                "solar_share_entity": eid("number", "solar_share"),
             })
         devices.sort(key=lambda d: -int(d["priority"]))
         out = {k: s.get(k) for k in ("grid_import_w", "battery_soc", "battery_first")}
