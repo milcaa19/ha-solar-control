@@ -315,8 +315,12 @@ class SolarControlCoordinator(DataUpdateCoordinator):
             if t["samples"]:
                 value = sum(t["samples"]) / len(t["samples"])
                 method = "sensor" if dev.c.get(CONF_LOAD_POWER) else "balance"
+                spread = max(t["samples"]) - min(t["samples"])
                 if value < 20:
                     dev.last_test = {"error": "no_load", "method": method}
+                elif method == "balance" and spread > max(250.0, 0.35 * value):
+                    # other consumers switched during the test: the house load says nothing reliable
+                    dev.last_test = {"error": "unstable", "method": method, "estimate": round(value / 10) * 10}
                 else:
                     value = round(value / 10) * 10
                     dev.controller.cfg.rated_power = float(value)

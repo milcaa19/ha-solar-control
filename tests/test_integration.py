@@ -594,3 +594,26 @@ async def test_add_air_conditioner_through_the_flow(hass):
     assert r["type"] == "create_entry"
     sub = next(iter(entry.subentries.values()))
     assert sub.data["kind"] == "switch" and sub.data["enable_entity"] == "climate.ac"
+
+
+async def test_measure_by_house_load_is_rejected_when_load_swings(hass):
+    import time
+    hass.states.async_set("sensor.grid", "300")
+    hass.states.async_set("sensor.batp", "0")
+    hass.states.async_set("sensor.pv", "0")
+    entry = await setup(hass, [boiler("Bojler", "switch.boiler", 500)],
+                        site={**BAT, "pv_power_entity": "sensor.pv"})
+    async_mock_service(hass, "switch", "turn_on")
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    await coord.async_refresh()
+    coord.toggle_test(dev)
+    now = time.monotonic()
+    dev.test["start"], dev.test["until"] = now - 200, now + 100
+    for grid in ("1500", "300", "1500"):             # something else switches on and off
+        hass.states.async_set("sensor.grid", grid)
+        await coord.async_refresh()
+    dev.test["until"] = now - 1
+    await coord.async_refresh()
+    assert dev.last_test["error"] == "unstable"
+    assert dev.controller.cfg.rated_power == 500     # the old value stays
