@@ -123,6 +123,7 @@ class SurplusSensor(CoordinatorEntity, SensorEntity):
                 "priority": dev.priority,
                 "priority_entity": eid("number", "priority"),
                 "solar_share": dev.solar_share,
+                "hvac_mode_entity": eid("select", "hvac_mode"),
                 "solar_share_entity": eid("number", "solar_share"),
             })
         devices.sort(key=lambda d: -int(d["priority"]))

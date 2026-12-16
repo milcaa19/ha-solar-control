@@ -50,6 +50,7 @@ class Device:
     plan_status: str = "inactive"
     last_ts: float | None = None
     priority: int = 5                 # runtime value (number entity); the config value is the default
+    hvac_mode: str = "heat"           # climate devices: what to switch on (select entity)
     solar_share: int = 100            # % of the power that must come from surplus; the rest may come from the battery
 
 
@@ -279,7 +280,8 @@ class SolarControlCoordinator(DataUpdateCoordinator):
 
     # -- apply -----------------------------------------------------------
     async def _apply(self, dev: Device, d: ctl.Decision) -> None:
-        key = (d.on, round(d.current, 1))
+        is_climate = str(dev.c.get(CONF_ENABLE_ENTITY) or "").startswith("climate.")
+        key = (d.on, round(d.current, 1), dev.hvac_mode if is_climate else None)
         if key == dev.last_applied and not self._drifted(dev, d):
             return
         c = dev.c
@@ -301,6 +303,8 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         if st is None:
             return None
         state = str(st.state).lower()
+        if ent.startswith("climate."):
+            return None if state in ("unavailable", "unknown") else state != "off"
         if ent.split(".", 1)[0] == "select":
             if state == str(dev.c.get(CONF_ENABLE_ON, DEFAULT_ENABLE_ON)).lower():
                 return True
@@ -326,7 +330,9 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         if not ent:
             return
         domain = ent.split(".", 1)[0]
-        if domain == "select":
+        if domain == "climate":
+            await self._call("climate", "set_hvac_mode", ent, {"hvac_mode": dev.hvac_mode if on else "off"})
+        elif domain == "select":
             opt = (dev.c.get(CONF_ENABLE_ON, DEFAULT_ENABLE_ON) if on
                    else dev.c.get(CONF_ENABLE_OFF, DEFAULT_ENABLE_OFF))
             await self._call("select", "select_option", ent, {"option": opt})

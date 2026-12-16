@@ -9,6 +9,7 @@ const TXT = {
     plan: "Plan", departure: "Departure", energy: "Energy (kWh)", active: "Active", repeat: "Repeat daily",
     left: "left", by: "by", nohist: "No history yet", up: "Higher priority", down: "Lower priority",
     batt_hint: "Below this level the battery is charged before the devices",
+    hvac: { auto: "Auto", cool: "Cooling", dry: "Dry", fan_only: "Fan", heat: "Heating", heat_cool: "Heat/cool" }, hvac_lbl: "Mode",
     share: "From surplus", share_hint: "Share of the power that must come from surplus; the rest may come from the battery",
     pvflow: "What the panels do", pv: "Panels", house: "House", to_batt: "Battery", to_grid: "Grid", from_batt: "from battery",
     from_grid: "from grid", calc: "How the surplus is calculated", c_grid: "Grid (export + / import −)",
@@ -26,6 +27,7 @@ const TXT = {
     plan: "Plán", departure: "Odjezd", energy: "Energie (kWh)", active: "Aktivní", repeat: "Opakovat denně",
     left: "zbývá", by: "do", nohist: "Zatím bez historie", up: "Vyšší priorita", down: "Nižší priorita",
     batt_hint: "Pod touto úrovní se nejdřív nabíjí baterie, až potom zařízení",
+    hvac: { auto: "Auto", cool: "Chlazení", dry: "Odvlhčování", fan_only: "Ventilátor", heat: "Topení", heat_cool: "Topení/chlazení" }, hvac_lbl: "Režim",
     share: "Z přebytku", share_hint: "Jaká část výkonu musí být z přebytku, zbytek může jít z baterie",
     pvflow: "Co dělá FVE", pv: "FVE", house: "Dům", to_batt: "Baterie", to_grid: "Síť", from_batt: "z baterie",
     from_grid: "ze sítě", calc: "Jak se počítá přebytek", c_grid: "Síť (dodávka + / odběr −)",
@@ -64,7 +66,7 @@ class SolarControlCard extends HTMLElement {
     this._maybeLoadHistory();
     if (sig === this._sig) return;
     const ae = this.shadowRoot && this.shadowRoot.activeElement;
-    if (ae && ae.tagName === "INPUT") return;  // never re-render under the user's cursor
+    if (ae && (ae.tagName === "INPUT" || ae.tagName === "SELECT")) return;  // never re-render under the user's cursor
     this._sig = sig;
     this._render();
   }
@@ -171,6 +173,14 @@ class SolarControlCard extends HTMLElement {
       ${extra ? `<div class="lbl">${extra}</div>` : ""}</div>`;
   }
 
+  _hvacBlock(d, t) {
+    const st = d.hvac_mode_entity && this._hass.states[d.hvac_mode_entity];
+    if (!st) return "";
+    const opts = (st.attributes.options || []).map((o) =>
+      `<option value="${o}" ${o === st.state ? "selected" : ""}>${t.hvac[o] || o}</option>`).join("");
+    return `<div class="share"><span>${t.hvac_lbl}:</span><select class="hsel" data-e="${d.hvac_mode_entity}">${opts}</select></div>`;
+  }
+
   _shareBlock(d, t) {
     if (!d.solar_share_entity) return "";
     const st = this._hass.states[d.solar_share_entity];
@@ -216,7 +226,7 @@ class SolarControlCard extends HTMLElement {
       return `<div class="dwrap"><div class="dev ${running ? "run" : ""}">
         <ha-icon icon="${this._icon(d)}"></ha-icon>
         <div class="info"><div class="name">${many ? `<span class="rk">${idx + 1}.</span> ` : ""}${d.name}</div><div class="sub">${t.reasons[status] || status}</div></div>
-        <div class="pw">${power != null ? fmtW(power) : ""}</div><div class="seg">${seg}</div>${mv}</div>${this._shareBlock(d, t)}${this._planBlock(d, t)}</div>`;
+        <div class="pw">${power != null ? fmtW(power) : ""}</div><div class="seg">${seg}</div>${mv}</div>${this._hvacBlock(d, t)}${this._shareBlock(d, t)}${this._planBlock(d, t)}</div>`;
     }).join("") || `<div class="empty">${t.none}</div>`;
 
     this.shadowRoot.innerHTML = `
@@ -267,6 +277,7 @@ class SolarControlCard extends HTMLElement {
       .calc{margin-top:8px;font-size:.85rem}.calc summary{cursor:pointer;color:var(--secondary-text-color)}
       .cr{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--divider-color)}.cr.sum{border:0;font-weight:600}
       .share{display:flex;align-items:center;gap:12px;margin:0 0 6px 38px;font-size:.8rem;color:var(--secondary-text-color)}
+      .hsel{font:inherit;padding:4px 8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color)}
       .share span{white-space:nowrap}.share input{flex:1;min-width:80px;touch-action:pan-y}
       .empty,.pad{padding:12px;color:var(--secondary-text-color)}
       @media (max-width:420px){.dev{grid-template-columns:28px 1fr auto}.pw{display:none}.seg{grid-column:1/-1}.plan{margin-left:0}}
@@ -295,6 +306,8 @@ class SolarControlCard extends HTMLElement {
       bs.addEventListener("input", () => { const pv = root.getElementById ? root.getElementById("pv") : root.querySelector("#pv"); if (pv) pv.textContent = bs.value; const m = root.querySelector(".bar b"); if (m) m.style.left = bs.value + "%"; });
       bs.addEventListener("change", () => this._call("number", "set_value", { entity_id: bs.dataset.e, value: parseFloat(bs.value) }));
     }
+    root.querySelectorAll(".hsel").forEach((sl) =>
+      sl.addEventListener("change", () => this._call("select", "select_option", { entity_id: sl.dataset.e, option: sl.value })));
     root.querySelectorAll(".ssl").forEach((sl) => {
       sl.addEventListener("input", () => { const l = sl.parentElement.querySelector(".sv"); if (l) l.textContent = sl.value; });
       sl.addEventListener("change", () => this._call("number", "set_value", { entity_id: sl.dataset.e, value: parseFloat(sl.value) }));

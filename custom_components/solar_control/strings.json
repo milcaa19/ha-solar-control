@@ -59,6 +59,17 @@
           "smart": "Smart (solar surplus)",
           "fast": "Fast"
         }
+      },
+      "hvac_mode": {
+        "name": "Air conditioner mode",
+        "state": {
+          "auto": "Auto",
+          "cool": "Cooling",
+          "dry": "Dry",
+          "fan_only": "Fan only",
+          "heat": "Heating",
+          "heat_cool": "Heat/cool"
+        }
       }
     },
     "sensor": {

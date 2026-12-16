@@ -59,6 +59,17 @@
           "smart": "Smart (přebytek z FVE)",
           "fast": "Rychle"
         }
+      },
+      "hvac_mode": {
+        "name": "Režim klimatizace",
+        "state": {
+          "auto": "Auto",
+          "cool": "Chlazení",
+          "dry": "Odvlhčování",
+          "fan_only": "Ventilátor",
+          "heat": "Topení",
+          "heat_cool": "Topení/chlazení"
+        }
       }
     },
     "sensor": {

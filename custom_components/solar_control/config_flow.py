@@ -135,7 +135,7 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
             self._data.update(user_input)
             return self.async_create_entry(title=self._data[CONF_NAME], data=self._data)
         return self.async_show_form(step_id="switch", data_schema=vol.Schema({
-            vol.Required(CONF_ENABLE_ENTITY): _ent(["switch", "input_boolean", "light", "fan"]),
+            vol.Required(CONF_ENABLE_ENTITY): _ent(["switch", "input_boolean", "light", "fan", "climate"]),
             vol.Required(CONF_RATED_POWER, default=1000): _num(50, 50000, "W"),
             vol.Optional(CONF_LOAD_POWER): _ent(["sensor"]),
             **COMMON,

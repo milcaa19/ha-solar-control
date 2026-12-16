@@ -455,3 +455,47 @@ async def test_solar_share_number_entity_exists(hass):
     await setup(hass, [boiler()])
     from homeassistant.helpers import entity_registry as er
     assert [e for e in er.async_get(hass).entities.values() if e.unique_id.endswith("_solar_share")]
+
+
+async def _climate_setup(hass, mode_state="off"):
+    hass.states.async_set("sensor.grid", "-3000")   # 3 kW export
+    hass.states.async_set("climate.ac", mode_state, {"hvac_modes": ["auto", "cool", "heat", "off"]})
+    calls = async_mock_service(hass, "climate", "set_hvac_mode")
+    entry = await setup(hass, [boiler("Klima", "climate.ac", 1200)])
+    return entry, calls
+
+
+async def test_climate_starts_in_heat_by_default(hass):
+    entry, calls = await _climate_setup(hass)
+    await set_mode(hass, entry, "Klima", "smart")
+    assert calls and calls[-1].data["hvac_mode"] == "heat"
+
+
+async def test_climate_uses_selected_mode_and_follows_changes(hass):
+    entry, calls = await _climate_setup(hass)
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    dev.hvac_mode = "cool"
+    await set_mode(hass, entry, "Klima", "smart")
+    assert calls[-1].data["hvac_mode"] == "cool"
+    hass.states.async_set("climate.ac", "cool")
+    dev.hvac_mode = "heat"
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+    assert calls[-1].data["hvac_mode"] == "heat"
+
+
+async def test_climate_off_state_means_not_running(hass):
+    entry, calls = await _climate_setup(hass)
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    assert coord._actual_on(dev) is False
+    hass.states.async_set("climate.ac", "heat")
+    assert coord._actual_on(dev) is True
+
+
+async def test_hvac_mode_select_lists_climate_modes(hass):
+    await _climate_setup(hass)
+    from homeassistant.helpers import entity_registry as er
+    ent = next(e for e in er.async_get(hass).entities.values() if e.unique_id.endswith("_hvac_mode"))
+    assert hass.states.get(ent.entity_id).attributes["options"] == ["auto", "cool", "heat"]

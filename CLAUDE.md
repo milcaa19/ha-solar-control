@@ -47,3 +47,7 @@ Chybí: plán podle SoC auta, okruhy (load management), 1P/3P přepínání, not
 
 ## Podíl z přebytku (per zařízení)
 `number.<zařízení>_podil_z_prebytku` (10–100 %, krok 10, výchozí 100). Zařízení startuje, když přebytek ≥ podíl × výkon; zbytek smí jít z baterie (jen nad prahem přednosti baterie). Posuvník je v kartě u každého zařízení.
+
+
+## Klimatizace
+Zařízení typu Zásuvka/spotřebič přijme i `climate.*` jako ovládací entitu. Pod Smart/Rychle se zapne přes `climate.set_hvac_mode` v režimu z `select.<zařízení>_rezim_klimatizace` (výchozí topení; volby z `hvac_modes` klimy), vypne přes `off`. Cílovou teplotu si klima drží samo.
