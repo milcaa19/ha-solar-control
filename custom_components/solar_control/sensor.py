@@ -125,6 +125,8 @@ class SurplusSensor(CoordinatorEntity, SensorEntity):
             })
         devices.sort(key=lambda d: -int(d["priority"]))
         out = {k: s.get(k) for k in ("grid_import_w", "battery_soc", "battery_first")}
+        for k in ("pv_w", "load_w", "battery_discharge_w", "battery_charge_w", "calc"):
+            out[k] = s.get(k)
         out["battery_priority_soc"] = self.coordinator.battery_priority_soc
         out["battery_priority_entity"] = er.async_get(self.hass).async_get_entity_id(
             "number", DOMAIN, f"{self.coordinator.entry.entry_id}_battery_priority_soc")

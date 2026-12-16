@@ -219,6 +219,8 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         inputs_ok = discharge is not None and not (pv_ent and pv is None)
 
         pool = None
+        calc: dict = {}
+        headroom = 0.0
         if grid is not None and inputs_ok:
             own = sum(self._own_power(d) for d in self.devices.values() if d.controller.on)
             # above the priority level the battery's charging power is free for the devices too
@@ -232,7 +234,11 @@ class SolarControlCoordinator(DataUpdateCoordinator):
                 if (potential is not None and pv >= 100 and grid <= residual
                         and charge < 50 and discharge < 50
                         and (soc is None or soc >= BATTERY_FULL_SOC)):
-                    pool += max(potential - pv, 0.0)
+                    headroom = max(potential - pv, 0.0)
+                    pool += headroom
+            calc = {"grid": -grid, "residual": -residual, "discharge": -discharge,
+                    "charge": 0.0 if battery_first else charge, "own": own, "headroom": headroom,
+                    "cap": pv if pv is not None else None}
 
         # manual fast first, then smart by priority (higher number first), then the rest
         def order(d: Device):
@@ -261,6 +267,10 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         out["site"] = {"surplus_w": None if pool is None else round(max(pool, 0.0)),
                        "grid_import_w": grid, "battery_soc": soc, "battery_discharge_w": discharge,
                        "pv_w": pv, "battery_first": battery_first,
+                       "battery_charge_w": charge, "calc": calc,
+                       # house load = what the panels and the battery give minus what goes to battery/grid
+                       "load_w": None if (pv is None or grid is None or bat is None)
+                       else max(pv + discharge - charge + grid, 0.0),
                        "price": price, "prices": [[a, b, c] for a, b, c in price_slots],
                        "cheap_limit": cheap_limit}
         return out

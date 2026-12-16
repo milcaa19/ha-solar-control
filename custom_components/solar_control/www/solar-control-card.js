@@ -9,6 +9,10 @@ const TXT = {
     plan: "Plan", departure: "Departure", energy: "Energy (kWh)", active: "Active", repeat: "Repeat daily",
     left: "left", by: "by", nohist: "No history yet", up: "Higher priority", down: "Lower priority",
     batt_hint: "Below this level the battery is charged before the devices",
+    pvflow: "What the panels do", pv: "Panels", house: "House", to_batt: "Battery", to_grid: "Grid", from_batt: "from battery",
+    from_grid: "from grid", calc: "How the surplus is calculated", c_grid: "Grid (export + / import −)",
+    c_res: "Reserve", c_dis: "Battery discharging", c_chg: "Battery charging (free above priority)",
+    c_own: "Already used by devices", c_head: "Held-back panel power", c_cap: "Limit: panel output", c_sum: "Surplus",
     plan_state: { inactive: "No plan", scheduled: "Scheduled", charging: "Charging by plan", done: "Done",
       finished: "Finished", incomplete: "Set time and energy" },
     reasons: { "solar surplus": "Running on surplus", "waiting for surplus": "Waiting for surplus", "no surplus": "No surplus",
@@ -21,6 +25,10 @@ const TXT = {
     plan: "Plán", departure: "Odjezd", energy: "Energie (kWh)", active: "Aktivní", repeat: "Opakovat denně",
     left: "zbývá", by: "do", nohist: "Zatím bez historie", up: "Vyšší priorita", down: "Nižší priorita",
     batt_hint: "Pod touto úrovní se nejdřív nabíjí baterie, až potom zařízení",
+    pvflow: "Co dělá FVE", pv: "FVE", house: "Dům", to_batt: "Baterie", to_grid: "Síť", from_batt: "z baterie",
+    from_grid: "ze sítě", calc: "Jak se počítá přebytek", c_grid: "Síť (dodávka + / odběr −)",
+    c_res: "Rezerva", c_dis: "Vybíjení baterie", c_chg: "Nabíjení baterie (nad přednostní úrovní volné)",
+    c_own: "Už berou zařízení", c_head: "Zadržený výkon panelů", c_cap: "Strop: výroba panelů", c_sum: "Přebytek",
     plan_state: { inactive: "Bez plánu", scheduled: "Naplánováno", charging: "Nabíjí podle plánu", done: "Hotovo",
       finished: "Skončilo", incomplete: "Nastav čas a energii" },
     reasons: { "solar surplus": "Běží z přebytku", "waiting for surplus": "Čeká na přebytek", "no surplus": "Bez přebytku",
@@ -144,6 +152,34 @@ class SolarControlCard extends HTMLElement {
       ${rep ? `<label class="tg"><input type="checkbox" data-k="sw" data-e="${d.plan_repeat_entity}" ${rep.state === "on" ? "checked" : ""}>${t.repeat}</label>` : ""}</div></details>`;
   }
 
+  _flow(a, t) {
+    const pv = a.pv_w, load = a.load_w;
+    if (pv == null || load == null) return "";
+    const chg = a.battery_charge_w || 0, dis = a.battery_discharge_w || 0, grid = a.grid_import_w || 0;
+    const exp = Math.max(-grid, 0);
+    const house = Math.max(load - dis - Math.max(grid, 0), 0);
+    const tot = Math.max(house + chg + exp, 1);
+    const seg = (v, c, n) => v > 0 ? `<i style="width:${(v / tot * 100).toFixed(1)}%;background:${c}" title="${n} ${fmtW(v)}"></i>` : "";
+    const row = (c, n, v) => v > 0 ? `<span><b style="background:${c}"></b>${n} ${fmtW(v)}</span>` : "";
+    const extra = [dis > 0 ? `${t.house}: ${fmtW(dis)} ${t.from_batt}` : "", grid > 0 ? `${t.house}: ${fmtW(grid)} ${t.from_grid}` : ""]
+      .filter(Boolean).join(" · ");
+    return `<h4>${t.pvflow}</h4><div class="flow"><div class="fh"><span class="fv">${fmtW(pv)}</span><span class="lbl">${t.pv}</span></div>
+      <div class="fbar">${seg(house, "var(--primary-color,#03a9f4)", t.house)}${seg(chg, "var(--success-color,#43a047)", t.to_batt)}${seg(exp, "var(--warning-color,#fb8c00)", t.to_grid)}</div>
+      <div class="fleg">${row("var(--primary-color,#03a9f4)", t.house, house)}${row("var(--success-color,#43a047)", t.to_batt, chg)}${row("var(--warning-color,#fb8c00)", t.to_grid, exp)}</div>
+      ${extra ? `<div class="lbl">${extra}</div>` : ""}</div>`;
+  }
+
+  _calc(a, t, surplus) {
+    const c = a.calc;
+    if (!c || c.grid == null) return "";
+    const sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmtW(Math.abs(v));
+    const r = (n, v) => v ? `<div class="cr"><span>${n}</span><b>${sg(v)}</b></div>` : "";
+    return `<details class="calc"><summary>${t.calc}</summary>
+      ${r(t.c_grid, c.grid)}${r(t.c_res, c.residual)}${r(t.c_dis, c.discharge)}${r(t.c_chg, c.charge)}${r(t.c_own, c.own)}${r(t.c_head, c.headroom)}
+      ${c.cap != null ? `<div class="cr"><span>${t.c_cap}</span><b>${fmtW(c.cap)}</b></div>` : ""}
+      <div class="cr sum"><span>${t.c_sum}</span><b>${fmtW(surplus)}</b></div></details>`;
+  }
+
   _render() {
     const t = this._t(), h = this._hass, st = h.states[this._config.entity];
     if (!st) { this.shadowRoot.innerHTML = `<ha-card><div class="pad">${t.missing}: ${this._config.entity}</div></ha-card>`; return; }
@@ -215,6 +251,11 @@ class SolarControlCard extends HTMLElement {
       .pf label{display:flex;flex-direction:column;gap:3px;font-size:.75rem;color:var(--secondary-text-color)}
       .pf label.tg{flex-direction:row;align-items:center;gap:6px;font-size:.85rem;color:var(--primary-text-color)}
       .pf input[type=time],.pf input[type=number]{font:inherit;padding:5px 8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color);width:110px}
+      .flow{margin-bottom:4px}.fh{display:flex;align-items:baseline;gap:8px}.fv{font-size:1.3rem;font-weight:600}
+      .fbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--divider-color);margin:6px 0}.fbar i{display:block;height:100%}
+      .fleg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.8rem}.fleg b{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+      .calc{margin-top:8px;font-size:.85rem}.calc summary{cursor:pointer;color:var(--secondary-text-color)}
+      .cr{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--divider-color)}.cr.sum{border:0;font-weight:600}
       .empty,.pad{padding:12px;color:var(--secondary-text-color)}
       @media (max-width:420px){.dev{grid-template-columns:28px 1fr auto}.pw{display:none}.seg{grid-column:1/-1}.plan{margin-left:0}}
     </style>
@@ -228,6 +269,7 @@ class SolarControlCard extends HTMLElement {
           <div class="v">${pct == null ? "–" : Math.round(pct) + " %"}</div>
           ${pct == null ? "" : `<div class="bar"><i style="width:${pct}%"></i>${prio ? `<b style="left:${prio}%"></b>` : ""}${a.battery_priority_entity ? `<input type="range" class="bsl" min="0" max="100" step="1" value="${prio}" data-e="${a.battery_priority_entity}" title="${t.batt_hint}">` : ""}</div>`}</div>
       </div>
+      ${this._flow(a, t)}${this._calc(a, t, surplus)}
       <h4>${t.chart}</h4>${this._areaChart(this._hist, t)}
       ${this._priceChart(a, allSlots, t)}
       <h4>${t.devices}</h4>${devices}
