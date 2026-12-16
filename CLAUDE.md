@@ -51,3 +51,8 @@ Chybí: plán podle SoC auta, okruhy (load management), 1P/3P přepínání, not
 
 ## Klimatizace
 Zařízení typu Zásuvka/spotřebič přijme i `climate.*` jako ovládací entitu. Pod Smart/Rychle se zapne přes `climate.set_hvac_mode` v režimu z `select.<zařízení>_rezim_klimatizace` (výchozí topení; volby z `hvac_modes` klimy), vypne přes `off`. Cílovou teplotu si klima drží samo.
+
+
+## Teplota klimy a měření spotřeby
+- `number.<klima>_cilova_teplota`: při startu se po `set_hvac_mode` volá `climate.set_temperature` (jen mimo fan_only).
+- `button.<zařízení>_zmerit_spotrebu` (typ spotřebič): zapne zařízení na `number.…_delka_mereni` minut (2–15, výchozí 5), prvních ~25 % (max 60 s) se nevzorkuje; měří se senzor výkonu zařízení, bez něj nárůst odhadované zátěže domu proti průměru z posledních 90 s před startem. Výsledek (zaokrouhlený na 10 W) se uloží do `number.…_spotreba` (přepisuje jmenovitý výkon, přežije restart). Druhé stisknutí měření zruší. Pro klimu platí aktuálně zvolený režim a teplota.

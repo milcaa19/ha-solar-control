@@ -10,6 +10,9 @@ const TXT = {
     left: "left", by: "by", nohist: "No history yet", up: "Higher priority", down: "Lower priority",
     batt_hint: "Below this level the battery is charged before the devices",
     hvac: { auto: "Auto", cool: "Cooling", dry: "Dry", fan_only: "Fan", heat: "Heating", heat_cool: "Heat/cool" }, hvac_lbl: "Mode",
+    temp: "Temperature", measure: "Measure power draw", measure_stop: "Cancel measuring", draw: "Draw", measuring_left: "left",
+    measure_hint: "Runs the device for the set time and measures how much it draws",
+    mins: "min", test_err: { no_load: "Nothing measured, check the device", no_data: "No data, add a power sensor" },
     share: "From surplus", share_hint: "Share of the power that must come from surplus; the rest may come from the battery",
     pvflow: "What the panels do", pv: "Panels", house: "House", to_batt: "Battery", to_grid: "Grid", from_batt: "from battery",
     from_grid: "from grid", calc: "How the surplus is calculated", c_grid: "Grid (export + / import −)",
@@ -17,7 +20,7 @@ const TXT = {
     c_own: "Already used by devices", c_head: "Held-back panel power", c_cap: "Limit: panel output", c_sum: "Surplus",
     plan_state: { inactive: "No plan", scheduled: "Scheduled", charging: "Charging by plan", done: "Done",
       finished: "Finished", incomplete: "Set time and energy" },
-    reasons: { "solar surplus": "Running on surplus", "waiting for surplus": "Waiting for surplus", "no surplus": "No surplus",
+    reasons: { measuring: "Measuring power draw", "solar surplus": "Running on surplus", "waiting for surplus": "Waiting for surplus", "no surplus": "No surplus",
       off: "Off", "not connected": "Not connected", fast: "Full power", "blocked by condition": "Blocked by condition",
       plan: "Charging by plan", "cheap grid": "Cheap grid power" } },
   cs: { surplus: "Přebytek z FVE", grid_in: "Odběr ze sítě", grid_out: "Dodávka do sítě", battery: "Baterie",
@@ -28,6 +31,9 @@ const TXT = {
     left: "zbývá", by: "do", nohist: "Zatím bez historie", up: "Vyšší priorita", down: "Nižší priorita",
     batt_hint: "Pod touto úrovní se nejdřív nabíjí baterie, až potom zařízení",
     hvac: { auto: "Auto", cool: "Chlazení", dry: "Odvlhčování", fan_only: "Ventilátor", heat: "Topení", heat_cool: "Topení/chlazení" }, hvac_lbl: "Režim",
+    temp: "Teplota", measure: "Změřit spotřebu", measure_stop: "Zrušit měření", draw: "Spotřeba", measuring_left: "zbývá",
+    measure_hint: "Zapne zařízení na nastavenou dobu a změří, kolik bere",
+    mins: "min", test_err: { no_load: "Nic se nezměřilo, zkontroluj zařízení", no_data: "Bez dat, přidej senzor výkonu" },
     share: "Z přebytku", share_hint: "Jaká část výkonu musí být z přebytku, zbytek může jít z baterie",
     pvflow: "Co dělá FVE", pv: "FVE", house: "Dům", to_batt: "Baterie", to_grid: "Síť", from_batt: "z baterie",
     from_grid: "ze sítě", calc: "Jak se počítá přebytek", c_grid: "Síť (dodávka + / odběr −)",
@@ -35,7 +41,7 @@ const TXT = {
     c_own: "Už berou zařízení", c_head: "Zadržený výkon panelů", c_cap: "Strop: výroba panelů", c_sum: "Přebytek",
     plan_state: { inactive: "Bez plánu", scheduled: "Naplánováno", charging: "Nabíjí podle plánu", done: "Hotovo",
       finished: "Skončilo", incomplete: "Nastav čas a energii" },
-    reasons: { "solar surplus": "Běží z přebytku", "waiting for surplus": "Čeká na přebytek", "no surplus": "Bez přebytku",
+    reasons: { measuring: "Měřím spotřebu", "solar surplus": "Běží z přebytku", "waiting for surplus": "Čeká na přebytek", "no surplus": "Bez přebytku",
       off: "Vypnuto", "not connected": "Nepřipojeno", fast: "Plný výkon", "blocked by condition": "Blokováno podmínkou",
       plan: "Nabíjí podle plánu", "cheap grid": "Levná síť" } },
 };
@@ -61,8 +67,10 @@ class SolarControlCard extends HTMLElement {
     const ents = [];
     ((st && st.attributes && st.attributes.devices) || []).forEach((d) =>
       ["mode_entity", "status_entity", "power_entity", "plan_status_entity", "plan_active_entity",
-       "plan_repeat_entity", "plan_time_entity", "plan_energy_entity"].forEach((k) => d[k] && ents.push(d[k])));
-    const sig = JSON.stringify([st && st.state, st && st.attributes, ents.map((e) => hass.states[e] && [hass.states[e].state, hass.states[e].attributes && hass.states[e].attributes.slots]), this._hist && this._hist.length]);
+       "plan_repeat_entity", "plan_time_entity", "plan_energy_entity", "rated_power_entity", "target_temp_entity",
+       "test_minutes_entity"].forEach((k) => d[k] && ents.push(d[k])));
+    const sig = JSON.stringify([st && st.state, st && st.attributes, ents.map((e) => hass.states[e] && [hass.states[e].state, hass.states[e].attributes && hass.states[e].attributes.slots,
+        hass.states[e].attributes && hass.states[e].attributes.test_remaining, hass.states[e].attributes && hass.states[e].attributes.last_test]), this._hist && this._hist.length]);
     this._maybeLoadHistory();
     if (sig === this._sig) return;
     const ae = this.shadowRoot && this.shadowRoot.activeElement;
@@ -178,7 +186,25 @@ class SolarControlCard extends HTMLElement {
     if (!st) return "";
     const opts = (st.attributes.options || []).map((o) =>
       `<option value="${o}" ${o === st.state ? "selected" : ""}>${t.hvac[o] || o}</option>`).join("");
-    return `<div class="share"><span>${t.hvac_lbl}:</span><select class="hsel" data-e="${d.hvac_mode_entity}">${opts}</select></div>`;
+    const te = d.target_temp_entity && this._hass.states[d.target_temp_entity];
+    const temp = te ? `<span>${t.temp}:</span><input type="number" class="tnum" data-e="${d.target_temp_entity}" value="${te.state}"
+      min="${te.attributes.min}" max="${te.attributes.max}" step="${te.attributes.step || 1}"> °C` : "";
+    return `<div class="share"><span>${t.hvac_lbl}:</span><select class="hsel" data-e="${d.hvac_mode_entity}">${opts}</select>${temp}</div>`;
+  }
+
+  _measureBlock(d, t) {
+    if (!d.measure_entity) return "";
+    const h = this._hass, stat = d.status_entity && h.states[d.status_entity];
+    const rem = stat && stat.attributes ? stat.attributes.test_remaining : null;
+    const last = stat && stat.attributes ? stat.attributes.last_test : null;
+    const rp = d.rated_power_entity && h.states[d.rated_power_entity];
+    const mn = d.test_minutes_entity && h.states[d.test_minutes_entity];
+    const busy = rem != null;
+    const msg = busy ? `${Math.floor(rem / 60)}:${pad(rem % 60)} ${t.measuring_left}`
+      : last && last.error ? `<span class="err">${t.test_err[last.error] || last.error}</span>` : "";
+    return `<div class="share" title="${t.measure_hint}"><span>${t.draw}: <b>${rp ? fmtW(parseFloat(rp.state)) : "–"}</b></span>
+      ${mn && !busy ? `<input type="number" class="mnum" data-e="${d.test_minutes_entity}" value="${mn.state}" min="2" max="15" step="1" style="width:52px"> ${t.mins}` : ""}
+      <button class="mbtn" data-e="${d.measure_entity}">${busy ? t.measure_stop : t.measure}</button><span>${msg}</span></div>`;
   }
 
   _shareBlock(d, t) {
@@ -226,7 +252,7 @@ class SolarControlCard extends HTMLElement {
       return `<div class="dwrap"><div class="dev ${running ? "run" : ""}">
         <ha-icon icon="${this._icon(d)}"></ha-icon>
         <div class="info"><div class="name">${many ? `<span class="rk">${idx + 1}.</span> ` : ""}${d.name}</div><div class="sub">${t.reasons[status] || status}</div></div>
-        <div class="pw">${power != null ? fmtW(power) : ""}</div><div class="seg">${seg}</div>${mv}</div>${this._hvacBlock(d, t)}${this._shareBlock(d, t)}${this._planBlock(d, t)}</div>`;
+        <div class="pw">${power != null ? fmtW(power) : ""}</div><div class="seg">${seg}</div>${mv}</div>${this._hvacBlock(d, t)}${this._shareBlock(d, t)}${this._measureBlock(d, t)}${this._planBlock(d, t)}</div>`;
     }).join("") || `<div class="empty">${t.none}</div>`;
 
     this.shadowRoot.innerHTML = `
@@ -278,6 +304,9 @@ class SolarControlCard extends HTMLElement {
       .cr{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--divider-color)}.cr.sum{border:0;font-weight:600}
       .share{display:flex;align-items:center;gap:12px;margin:0 0 6px 38px;font-size:.8rem;color:var(--secondary-text-color)}
       .hsel{font:inherit;padding:4px 8px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color)}
+      .tnum,.mnum{font:inherit;padding:3px 6px;width:60px;border-radius:8px;border:1px solid var(--divider-color);background:var(--card-background-color);color:var(--primary-text-color)}
+      .mbtn{font:inherit;font-size:.8rem;padding:4px 10px;border-radius:8px;border:1px solid var(--divider-color);background:none;color:var(--primary-text-color);cursor:pointer}
+      .err{color:var(--error-color,#db4437)}.share{flex-wrap:wrap}
       .share span{white-space:nowrap}.share input{flex:1;min-width:80px;touch-action:pan-y}
       .empty,.pad{padding:12px;color:var(--secondary-text-color)}
       @media (max-width:420px){.dev{grid-template-columns:28px 1fr auto}.pw{display:none}.seg{grid-column:1/-1}.plan{margin-left:0}}
@@ -306,6 +335,12 @@ class SolarControlCard extends HTMLElement {
       bs.addEventListener("input", () => { const pv = root.getElementById ? root.getElementById("pv") : root.querySelector("#pv"); if (pv) pv.textContent = bs.value; const m = root.querySelector(".bar b"); if (m) m.style.left = bs.value + "%"; });
       bs.addEventListener("change", () => this._call("number", "set_value", { entity_id: bs.dataset.e, value: parseFloat(bs.value) }));
     }
+    root.querySelectorAll(".tnum").forEach((i) => i.addEventListener("change", () =>
+      this._call("number", "set_value", { entity_id: i.dataset.e, value: parseFloat(i.value) })));
+    root.querySelectorAll(".mnum").forEach((i) => i.addEventListener("change", () =>
+      this._call("number", "set_value", { entity_id: i.dataset.e, value: parseFloat(i.value) })));
+    root.querySelectorAll(".mbtn").forEach((b) => b.addEventListener("click", () =>
+      this._call("button", "press", { entity_id: b.dataset.e })));
     root.querySelectorAll(".hsel").forEach((sl) =>
       sl.addEventListener("change", () => this._call("select", "select_option", { entity_id: sl.dataset.e, option: sl.value })));
     root.querySelectorAll(".ssl").forEach((sl) => {

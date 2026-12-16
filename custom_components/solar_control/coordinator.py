@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, time as dtime, timedelta
 
@@ -20,7 +21,7 @@ from .const import (
     CONF_GRID_INVERT, CONF_GRID_POWER, CONF_KIND, CONF_LOAD_POWER, CONF_MAX_CURRENT,
     CONF_MIN_CURRENT, CONF_MIN_OFF, CONF_MIN_ON, CONF_PHASES, CONF_PRIORITY, CONF_RATED_POWER,
     CONF_RESIDUAL, CONF_START_DELAY, CONF_STOP_DELAY, CONF_VOLTAGE, DEFAULT_CONNECTED_STATES,
-    DEFAULT_ENABLE_OFF, DEFAULT_ENABLE_ON, DOMAIN, KIND_CURRENT, MODE_FAST, MODE_OFF,
+    DEFAULT_ENABLE_OFF, DEFAULT_ENABLE_ON, DOMAIN, KIND_CURRENT, KIND_SWITCH, MODE_FAST, MODE_OFF,
     MODE_SMART, UPDATE_INTERVAL_SECONDS, CONF_BATTERY_DISCHARGE_POSITIVE, CONF_BATTERY_POWER,
     CONF_PV_POWER, RECONCILE_GRACE_SECONDS, CONF_PV_AVAILABLE, BATTERY_FULL_SOC,
 )
@@ -51,6 +52,10 @@ class Device:
     last_ts: float | None = None
     priority: int = 5                 # runtime value (number entity); the config value is the default
     hvac_mode: str = "heat"           # climate devices: what to switch on (select entity)
+    target_temp: float | None = None  # climate devices: temperature to set when started
+    test_minutes: int = 5             # length of the consumption measurement
+    test: dict | None = None          # running measurement
+    last_test: dict | None = None     # result of the last measurement
     solar_share: int = 100            # % of the power that must come from surplus; the rest may come from the battery
 
 
@@ -76,6 +81,7 @@ class SolarControlCoordinator(DataUpdateCoordinator):
             data = dict(sub.data)
             self.devices[sid] = Device(sid, sub.title, data, _controller(data),
                                        priority=int(data.get(CONF_PRIORITY, 5)))
+        self._load_hist: deque = deque(maxlen=18)   # (monotonic ts, house load W), about 3 minutes
         self.battery_priority_soc: float = float(self.site.get(CONF_BATTERY_PRIORITY_SOC) or 0)
 
     # -- state helpers ---------------------------------------------------
@@ -219,6 +225,12 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         charge = 0.0 if bat is None else max(-bat, 0.0)
         pv = self._float(pv_ent) if pv_ent else None
         inputs_ok = discharge is not None and not (pv_ent and pv is None)
+        load_now = (max(pv + discharge - charge + grid, 0.0)
+                    if None not in (pv, grid, bat) else None)
+        if load_now is not None:
+            self._load_hist.append((now, load_now))
+        for dev in self.devices.values():
+            self._test_step(dev, now, load_now)
 
         pool = None
         calc: dict = {}
@@ -258,11 +270,14 @@ class SolarControlCoordinator(DataUpdateCoordinator):
             else:
                 # share < 100: the device may start on that part of its power; the battery covers the rest
                 avail = max(pool, 0.0) / max(dev.solar_share, 10) * 100.0
-            d = dev.controller.decide(now, dev.mode, connected, allowed, avail, forced.get(dev.subentry_id))
+            d = dev.controller.decide(now, MODE_FAST if dev.test else dev.mode, connected, allowed, avail, forced.get(dev.subentry_id))
             if pool is not None and d.on:
                 pool -= d.power * max(dev.solar_share, 10) / 100.0
             await self._apply(dev, d)
-            out[dev.subentry_id] = {"on": d.on, "current": d.current, "reason": d.reason,
+            out[dev.subentry_id] = {"on": d.on, "current": d.current,
+                                    "reason": "measuring" if dev.test else d.reason,
+                                    "test_remaining": round(dev.test["until"] - now) if dev.test else None,
+                                    "last_test": dev.last_test,
                                     "connected": connected, "allowed": allowed,
                                     "plan_status": dev.plan_status, "plan_slots": dev.plan_slots,
                                     "plan_departure": dev.plan_departure,
@@ -278,10 +293,51 @@ class SolarControlCoordinator(DataUpdateCoordinator):
                        "cheap_limit": cheap_limit}
         return out
 
+    # -- consumption measurement ------------------------------------------
+    def toggle_test(self, dev: Device) -> None:
+        """Button: start a measurement (device on for a few minutes), press again to cancel."""
+        if dev.test:
+            dev.test = None
+        elif dev.controller.cfg.kind == KIND_SWITCH:
+            now = time.monotonic()
+            recent = [v for t, v in self._load_hist if now - t <= 90]
+            dev.test = {"start": now, "until": now + max(dev.test_minutes, 1) * 60.0,
+                        "baseline": sum(recent) / len(recent) if recent else None, "samples": []}
+        self.async_update_listeners()
+        self.hass.async_create_task(self.async_request_refresh())
+
+    def _test_step(self, dev: Device, now: float, load_now: float | None) -> None:
+        t = dev.test
+        if not t:
+            return
+        if now >= t["until"]:
+            dev.test = None
+            if t["samples"]:
+                value = sum(t["samples"]) / len(t["samples"])
+                method = "sensor" if dev.c.get(CONF_LOAD_POWER) else "balance"
+                if value < 20:
+                    dev.last_test = {"error": "no_load", "method": method}
+                else:
+                    value = round(value / 10) * 10
+                    dev.controller.cfg.rated_power = float(value)
+                    dev.last_test = {"power": value, "method": method}
+            else:
+                dev.last_test = {"error": "no_data", "method": None}
+            self.async_update_listeners()
+            return
+        if now - t["start"] < min(60.0, (t["until"] - t["start"]) * 0.25):
+            return                                   # let the appliance warm up
+        measured = self._float(dev.c.get(CONF_LOAD_POWER))
+        if measured is None and load_now is not None and t["baseline"] is not None:
+            measured = load_now - t["baseline"]      # house load rise while it runs
+        if measured is not None:
+            t["samples"].append(max(measured, 0.0))
+
     # -- apply -----------------------------------------------------------
     async def _apply(self, dev: Device, d: ctl.Decision) -> None:
         is_climate = str(dev.c.get(CONF_ENABLE_ENTITY) or "").startswith("climate.")
-        key = (d.on, round(d.current, 1), dev.hvac_mode if is_climate else None)
+        key = (d.on, round(d.current, 1), dev.hvac_mode if is_climate else None,
+               dev.target_temp if is_climate else None)
         if key == dev.last_applied and not self._drifted(dev, d):
             return
         c = dev.c
@@ -332,6 +388,8 @@ class SolarControlCoordinator(DataUpdateCoordinator):
         domain = ent.split(".", 1)[0]
         if domain == "climate":
             await self._call("climate", "set_hvac_mode", ent, {"hvac_mode": dev.hvac_mode if on else "off"})
+            if on and dev.target_temp is not None and dev.hvac_mode != "fan_only":
+                await self._call("climate", "set_temperature", ent, {"temperature": dev.target_temp})
         elif domain == "select":
             opt = (dev.c.get(CONF_ENABLE_ON, DEFAULT_ENABLE_ON) if on
                    else dev.c.get(CONF_ENABLE_OFF, DEFAULT_ENABLE_OFF))

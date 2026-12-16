@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant
 from .const import DOMAIN
 from .coordinator import SolarControlCoordinator
 
-PLATFORMS = ["select", "sensor", "switch", "time", "number"]
+PLATFORMS = ["select", "sensor", "switch", "time", "number", "button"]
 CARD_URL = f"/{DOMAIN}/solar-control-card.js"
 PANEL_URL = f"/{DOMAIN}/solar-control-panel.js"
 PANEL_PATH = "solar-control"

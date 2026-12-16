@@ -45,7 +45,7 @@ class StatusSensor(_DeviceBase):
 
     @property
     def extra_state_attributes(self):
-        return {k: self._d.get(k) for k in ("on", "connected", "allowed")} | {
+        return {k: self._d.get(k) for k in ("on", "connected", "allowed", "test_remaining", "last_test")} | {
             "last_error": self.coordinator.devices[self._sid].last_error}
 
 
@@ -124,6 +124,10 @@ class SurplusSensor(CoordinatorEntity, SensorEntity):
                 "priority_entity": eid("number", "priority"),
                 "solar_share": dev.solar_share,
                 "hvac_mode_entity": eid("select", "hvac_mode"),
+                "target_temp_entity": eid("number", "target_temp"),
+                "rated_power_entity": eid("number", "rated_power"),
+                "test_minutes_entity": eid("number", "test_minutes"),
+                "measure_entity": eid("button", "measure"),
                 "solar_share_entity": eid("number", "solar_share"),
             })
         devices.sort(key=lambda d: -int(d["priority"]))

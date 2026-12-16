@@ -499,3 +499,72 @@ async def test_hvac_mode_select_lists_climate_modes(hass):
     from homeassistant.helpers import entity_registry as er
     ent = next(e for e in er.async_get(hass).entities.values() if e.unique_id.endswith("_hvac_mode"))
     assert hass.states.get(ent.entity_id).attributes["options"] == ["auto", "cool", "heat"]
+
+
+async def test_measure_button_runs_device_and_stores_power_from_sensor(hass):
+    import time
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("sensor.dev_power", "1496")
+    on = async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler("Bojler", "switch.boiler", 500, load_power_entity="sensor.dev_power")])
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    coord.toggle_test(dev)                           # mode is Off, the test still runs it
+    await coord.async_refresh()
+    await hass.async_block_till_done()
+    assert on and dev.test
+    now = time.monotonic()
+    dev.test["start"], dev.test["until"] = now - 200, now + 100
+    await coord.async_refresh()                      # warm-up over: one sample is taken
+    dev.test["until"] = now - 1
+    await coord.async_refresh()
+    assert dev.test is None
+    assert dev.controller.cfg.rated_power == 1500    # rounded to 10 W
+    assert dev.last_test["method"] == "sensor"
+
+
+async def test_measure_without_power_sensor_uses_house_load_rise(hass):
+    import time
+    hass.states.async_set("sensor.grid", "300")      # house takes 300 W from the grid before the test
+    hass.states.async_set("sensor.batp", "0")
+    hass.states.async_set("sensor.pv", "0")
+    entry = await setup(hass, [boiler("Bojler", "switch.boiler", 500)],
+                        site={**BAT, "pv_power_entity": "sensor.pv"})
+    async_mock_service(hass, "switch", "turn_on")
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    await coord.async_refresh()                      # baseline 300 W
+    coord.toggle_test(dev)
+    hass.states.async_set("sensor.grid", "1100")     # the appliance adds 800 W
+    now = time.monotonic()
+    dev.test["start"], dev.test["until"] = now - 200, now + 100
+    await coord.async_refresh()
+    dev.test["until"] = now - 1
+    await coord.async_refresh()
+    assert dev.controller.cfg.rated_power == 800
+    assert dev.last_test["method"] == "balance"
+
+
+async def test_measure_can_be_cancelled(hass):
+    hass.states.async_set("sensor.grid", "0")
+    async_mock_service(hass, "switch", "turn_on")
+    entry = await setup(hass, [boiler()])
+    coord = hass.data[DOMAIN][entry.entry_id]
+    dev = next(iter(coord.devices.values()))
+    coord.toggle_test(dev)
+    assert dev.test
+    coord.toggle_test(dev)
+    assert dev.test is None
+
+
+async def test_climate_sets_target_temperature_on_start(hass):
+    hass.states.async_set("sensor.grid", "-3000")
+    hass.states.async_set("climate.ac", "off", {"hvac_modes": ["cool", "heat", "off"], "temperature": 23,
+                                                "min_temp": 16, "max_temp": 30})
+    async_mock_service(hass, "climate", "set_hvac_mode")
+    temps = async_mock_service(hass, "climate", "set_temperature")
+    entry = await setup(hass, [boiler("Klima", "climate.ac", 1200)])
+    coord = hass.data[DOMAIN][entry.entry_id]
+    next(iter(coord.devices.values())).target_temp = 25
+    await set_mode(hass, entry, "Klima", "smart")
+    assert temps and temps[-1].data["temperature"] == 25
