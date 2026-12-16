@@ -46,7 +46,8 @@
     "kind": {
       "options": {
         "current": "Nabíječka (nastavitelný proud)",
-        "switch": "Zásuvka / spotřebič (zap/vyp)"
+        "switch": "Zásuvka / spotřebič (zap/vyp)",
+        "climate": "Klimatizace / topení (topit, chladit)"
       }
     }
   },
@@ -187,6 +188,22 @@
             "stop_delay": "Zpoždění zastavení",
             "min_on": "Minimální doba zapnutí",
             "min_off": "Minimální doba vypnutí",
+            "allow_entity": "Povolit jen když je zapnuto (volitelné)",
+            "cheap_enabled": "Spouštět v levných hodinách"
+          }
+        },
+        "climate": {
+          "title": "Klimatizace / topení",
+          "description": "Zapne se z přebytku ve zvoleném režimu (topení, chlazení, ...) na cílovou teplotu. Režim a teplotu měníš v kartě.",
+          "data": {
+            "enable_entity": "Entita klimatizace",
+            "rated_power": "Příkon při chodu",
+            "load_power_entity": "Senzor výkonu (W, volitelné)",
+            "min_on": "Minimální doba zapnutí",
+            "min_off": "Minimální doba vypnutí",
+            "priority": "Priorita (10 = první)",
+            "start_delay": "Zpoždění startu",
+            "stop_delay": "Zpoždění zastavení",
             "allow_entity": "Povolit jen když je zapnuto (volitelné)",
             "cheap_enabled": "Spouštět v levných hodinách"
           }

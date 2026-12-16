@@ -85,6 +85,8 @@ class SiteOptionsFlow(config_entries.OptionsFlow):
         }))
 
 
+KIND_CLIMATE = "climate"   # only a choice in the form; stored as a switched device
+
 COMMON = {
     vol.Required(CONF_PRIORITY, default=5): _num(1, 10),
     vol.Required(CONF_START_DELAY, default=120): _num(0, 3600, "s"),
@@ -103,12 +105,15 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
     async def async_step_user(self, user_input=None) -> SubentryFlowResult:
         if user_input is not None:
             self._data.update(user_input)
+            if user_input[CONF_KIND] == KIND_CLIMATE:
+                self._data[CONF_KIND] = KIND_SWITCH      # an air conditioner is a switched device
+                return await self.async_step_climate()
             return await (self.async_step_charger() if user_input[CONF_KIND] == KIND_CURRENT
                           else self.async_step_switch())
         return self.async_show_form(step_id="user", data_schema=vol.Schema({
             vol.Required(CONF_NAME): str,
             vol.Required(CONF_KIND, default=KIND_CURRENT): sel.SelectSelector(sel.SelectSelectorConfig(
-                options=[KIND_CURRENT, KIND_SWITCH], translation_key="kind")),
+                options=[KIND_CURRENT, KIND_SWITCH, KIND_CLIMATE], translation_key="kind")),
         }))
 
     async def async_step_charger(self, user_input=None) -> SubentryFlowResult:
@@ -128,6 +133,20 @@ class DeviceSubentryFlow(ConfigSubentryFlow):
             vol.Required(CONF_PHASES, default=3): _num(1, 3),
             vol.Required(CONF_VOLTAGE, default=230): _num(100, 260, "V"),
             **COMMON,
+        }))
+
+    async def async_step_climate(self, user_input=None) -> SubentryFlowResult:
+        if user_input is not None:
+            self._data.update(user_input)
+            return self.async_create_entry(title=self._data[CONF_NAME], data=self._data)
+        common = {k: v for k, v in COMMON.items() if k.schema not in (CONF_MIN_ON, CONF_MIN_OFF)}
+        return self.async_show_form(step_id="climate", data_schema=vol.Schema({
+            vol.Required(CONF_ENABLE_ENTITY): _ent(["climate"]),
+            vol.Required(CONF_RATED_POWER, default=1200): _num(50, 50000, "W"),
+            vol.Optional(CONF_LOAD_POWER): _ent(["sensor"]),
+            vol.Required(CONF_MIN_ON, default=300): _num(0, 7200, "s"),   # protect the compressor
+            vol.Required(CONF_MIN_OFF, default=300): _num(0, 7200, "s"),
+            **common,
         }))
 
     async def async_step_switch(self, user_input=None) -> SubentryFlowResult:

@@ -46,7 +46,8 @@
     "kind": {
       "options": {
         "current": "Charger (adjustable current)",
-        "switch": "Socket / appliance (on/off)"
+        "switch": "Socket / appliance (on/off)",
+        "climate": "Air conditioner / heating (heat, cool)"
       }
     }
   },
@@ -189,6 +190,22 @@
             "min_off": "Minimum off time",
             "allow_entity": "Allow only when this is on (optional)",
             "cheap_enabled": "Run in cheap price hours"
+          }
+        },
+        "climate": {
+          "title": "Air conditioner / heating",
+          "description": "Switched on by the surplus in the mode you choose (heat, cool, ...) with a target temperature. Mode and temperature are changed on the card.",
+          "data": {
+            "enable_entity": "Climate entity",
+            "rated_power": "Power draw when running",
+            "load_power_entity": "Power sensor (W, optional)",
+            "min_on": "Minimum on time",
+            "min_off": "Minimum off time",
+            "priority": "Priority (10 = first)",
+            "start_delay": "Start delay",
+            "stop_delay": "Stop delay",
+            "allow_entity": "Only allow while on (optional)",
+            "cheap_enabled": "Run in cheap-price hours"
           }
         }
       },

@@ -578,3 +578,19 @@ async def test_every_entity_has_a_translated_name(hass):
     nameless = [e.translation_key for e in er.async_get(hass).entities.values()
                 if e.platform == "solar_control" and e.translation_key and not e.original_name]
     assert not nameless
+
+
+async def test_add_air_conditioner_through_the_flow(hass):
+    from homeassistant.config_entries import SOURCE_USER
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("climate.ac", "off", {"hvac_modes": ["cool", "heat", "off"]})
+    entry = await setup(hass, [])
+    r = await hass.config_entries.subentries.async_init((entry.entry_id, "device"), context={"source": SOURCE_USER})
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {"name": "Klima", "kind": "climate"})
+    assert r["step_id"] == "climate"
+    r = await hass.config_entries.subentries.async_configure(
+        r["flow_id"], {"enable_entity": "climate.ac", "rated_power": 1200, "min_on": 300, "min_off": 300,
+                       "priority": 5, "start_delay": 120, "stop_delay": 300, "cheap_enabled": False})
+    assert r["type"] == "create_entry"
+    sub = next(iter(entry.subentries.values()))
+    assert sub.data["kind"] == "switch" and sub.data["enable_entity"] == "climate.ac"
